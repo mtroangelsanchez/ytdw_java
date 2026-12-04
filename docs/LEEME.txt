@@ -1,0 +1,39 @@
+CREDENCIALES DE GOOGLE (config\LEEME.txt)
+==========================================
+
+El archivo google_credentials.json NO viene incluido en el ZIP (contiene un secreto).
+Cada usuario lo obtiene una vez siguiendo estos pasos. La app tambien los muestra
+al pulsar "Iniciar Sesion" en la pestana "Cuenta Google" y permite elegir el JSON.
+
+PASOS
+ 1. Entra a https://console.cloud.google.com con tu cuenta de Google.
+ 2. Crea un proyecto nuevo (o selecciona uno existente) en el selector de proyectos.
+ 3. Menu "APIs y servicios" > "Biblioteca": habilita
+      - YouTube Data API v3
+      - Google Drive API
+ 4. "APIs y servicios" > "Pantalla de consentimiento de OAuth":
+      - Tipo de usuario: Externo.
+      - Completa nombre de la app y tu correo, y guarda.
+ 5. En "Usuarios de prueba" (Test users) agrega TU correo de Gmail.
+ 6. "APIs y servicios" > "Credenciales" > "Crear credenciales" > "ID de cliente de OAuth":
+      - Tipo de aplicacion: "Aplicacion de escritorio".
+ 7. Descarga el JSON ("Descargar JSON").
+ 8. En la app: pestana "Cuenta Google" > "Iniciar Sesion" > "Seleccionar archivo JSON...".
+    La app valida el archivo y lo copia a:
+      %APPDATA%\YouTubeDownloader\google_credentials.json
+    (tambien se acepta colocarlo a mano en la carpeta config\ junto al .exe, o en la ruta anterior).
+
+ERRORES FRECUENTES
+ - "App no verificada" / "acceso bloqueado" / "solo verificadores aprobados":
+   tu correo no esta en "Usuarios de prueba". Agregalo (paso 5) o, si aparece,
+   pulsa "Avanzado" > "Ir a ... (no seguro)".
+ - "Error: null" o no llega el callback: cierra otros programas que usen el navegador
+   por defecto y vuelve a pulsar "Iniciar Sesion"; permite el acceso en el firewall si lo pide.
+
+DOS OPCIONES PARA VARIOS USUARIOS
+ A) Un solo proyecto de Cloud: el desarrollador agrega el correo de cada usuario en
+    "Usuarios de prueba" (maximo 100) y les entrega su google_credentials.json por un
+    canal privado. Los usuarios solo lo seleccionan en la app.
+ B) Cada usuario crea su propio proyecto (pasos 1 a 8). No depende del desarrollador.
+
+No compartas ni publiques google_credentials.json en sitios publicos.

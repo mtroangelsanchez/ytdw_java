@@ -60,7 +60,8 @@ if defined FF (
     echo AVISO: ffmpeg no encontrado en tools\. Copialo a dist\%APP%\tools\ manualmente.
 )
 mkdir dist\%APP%\config
-echo Copia aqui google_credentials.json (NO se incluye por seguridad). > dist\%APP%\config\LEEME.txt
+copy /y docs\LEEME.txt dist\%APP%\config\LEEME.txt >nul
+copy /y docs\GUIA_INICIO.txt dist\%APP%\GUIA_INICIO.txt >nul
 
 echo [6/6] Creando ZIP...
 if exist dist\%APP%.zip del dist\%APP%.zip

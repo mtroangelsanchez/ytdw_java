@@ -275,10 +275,55 @@ public class YouTubeDownloaderGUI extends JFrame {
     }
 
     // === Google Auth ===
+    private static final String CREDENTIALS_STEPS =
+            "Para iniciar sesión necesitas un archivo de credenciales de Google (gratis, se hace una sola vez):\n\n"
+            + "1. Entra a https://console.cloud.google.com e inicia sesión con tu cuenta de Google.\n"
+            + "2. Crea un proyecto nuevo (o selecciona uno existente) en el selector de proyectos.\n"
+            + "3. Menú 'APIs y servicios' > 'Biblioteca': habilita 'YouTube Data API v3' y 'Google Drive API'.\n"
+            + "4. 'APIs y servicios' > 'Pantalla de consentimiento de OAuth': tipo 'Externo', completa nombre\n"
+            + "    de la app y tu correo.\n"
+            + "5. En 'Usuarios de prueba' (Test users) agrega TU propio correo de Gmail.\n"
+            + "6. 'APIs y servicios' > 'Credenciales' > 'Crear credenciales' > 'ID de cliente de OAuth'\n"
+            + "    y elige tipo de aplicación: 'Aplicación de escritorio'.\n"
+            + "7. Descarga el JSON (botón 'Descargar JSON') y pulsa el botón de abajo para seleccionarlo.\n\n"
+            + "Si Google muestra 'app no verificada' o 'acceso bloqueado': confirma que tu correo está en\n"
+            + "'Usuarios de prueba', o pulsa 'Avanzado' > 'Ir a ... (no seguro)' si aparece.";
+
+    /** Shows setup steps and lets the user pick the credentials JSON. Returns true if imported. */
+    private boolean promptForCredentials() {
+        JTextArea area = new JTextArea(CREDENTIALS_STEPS);
+        area.setEditable(false); area.setOpaque(false);
+        area.setFont(area.getFont().deriveFont(13f));
+        Object[] options = {"📂 Seleccionar archivo JSON...", "Cancelar"};
+        while (true) {
+            int r = JOptionPane.showOptionDialog(this, area, "Configurar credenciales de Google",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, options, options[0]);
+            if (r != 0) return false;
+            JFileChooser fc = new JFileChooser();
+            fc.setDialogTitle("Selecciona el JSON de credenciales descargado");
+            fc.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Archivos JSON", "json"));
+            File downloads = new File(System.getProperty("user.home"), "Downloads");
+            if (downloads.isDirectory()) fc.setCurrentDirectory(downloads);
+            if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) continue;
+            try {
+                authService.importCredentials(fc.getSelectedFile());
+                log("✅ Credenciales guardadas en " + authService.getCredentialsTargetDir());
+                return true;
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, ex.getMessage(), "Archivo no válido", JOptionPane.ERROR_MESSAGE);
+            }
+        }
+    }
+
     private void doLogin() {
+        if (!authService.hasCredentialsFile() && !promptForCredentials()) {
+            log("ℹ️ Inicio de sesión cancelado: faltan las credenciales de Google.");
+            return;
+        }
         new Thread(() -> {
             try {
                 log("🔑 Abriendo navegador para autenticación...");
+                log("ℹ️ Si Google dice 'app no verificada' o 'acceso bloqueado': agrega tu correo en 'Usuarios de prueba' o pulsa Avanzado > continuar.");
                 authService.authorize();
                 log("✅ ¡Sesión iniciada!");
                 SwingUtilities.invokeLater(this::onLoginSuccess);

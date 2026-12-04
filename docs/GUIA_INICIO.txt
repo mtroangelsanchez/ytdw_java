@@ -1,0 +1,42 @@
+YOUTUBE DOWNLOADER - GUIA DE INICIO RAPIDO
+===========================================
+
+1. INSTALACION
+   - Extrae el ZIP completo en una carpeta con permiso de escritura (p. ej. C:\Apps).
+   - Ejecuta YouTubeDownloader\YouTubeDownloader.exe. No necesitas instalar Java.
+
+2. INICIAR SESION CON TU CUENTA DE GOOGLE (una sola vez)
+   - Pestana "Cuenta Google" > "Iniciar Sesion".
+   - Si no hay credenciales, la app muestra los pasos y un boton para elegir el JSON:
+       a) console.cloud.google.com: crea o selecciona un proyecto.
+       b) Habilita "YouTube Data API v3" y "Google Drive API".
+       c) Pantalla de consentimiento de OAuth (Externo) y agrega tu correo en "Usuarios de prueba".
+       d) Credenciales > Crear credenciales > ID de cliente de OAuth > "Aplicacion de escritorio".
+       e) Descarga el JSON y seleccionalo en la app.
+   - Se abre el navegador: elige tu cuenta y acepta los permisos.
+   - Si Google dice "app no verificada" o "acceso bloqueado": tu correo no esta en
+     "Usuarios de prueba"; agregalo, o pulsa "Avanzado" > "Ir a ... (no seguro)" si aparece.
+   - Detalle completo en config\LEEME.txt.
+
+   Varios usuarios (dos opciones):
+     A) El desarrollador agrega el correo de cada usuario como usuario de prueba en su
+        proyecto y les entrega su google_credentials.json.
+     B) Cada usuario crea su propio proyecto de Cloud con los pasos anteriores.
+
+3. HISTORIAL DE REPRODUCCION
+   - Cierra el navegador (Chrome/Edge/etc.) antes de leer el historial: si esta abierto,
+     bloquea la base de cookies y yt-dlp no puede leerla.
+   - Selecciona en la app el navegador que tengas instalado.
+
+4. DONDE SE GUARDAN LOS DATOS
+   - Credenciales y tokens de sesion: %APPDATA%\YouTubeDownloader\
+     (google_credentials.json y carpeta tokens\).
+   - Si mueves o copias los tokens a otro equipo o usuario, vuelve a iniciar sesion
+     (o borra la carpeta tokens\ y pulsa "Iniciar Sesion").
+
+5. ACTUALIZAR yt-dlp
+   - Si las descargas fallan, actualiza yt-dlp: abre una consola en la carpeta tools\ y ejecuta
+       yt-dlp.exe -U
+
+6. SEGURIDAD
+   - No compartas google_credentials.json ni la carpeta tokens\.

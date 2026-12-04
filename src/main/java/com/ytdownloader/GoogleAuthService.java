@@ -56,6 +56,32 @@ public class GoogleAuthService {
         return (!f.exists() && alt.exists()) ? alt : f;
     }
 
+    public boolean hasCredentialsFile() {
+        return findCredentialsFile().exists();
+    }
+
+    /** Folder where the imported credentials file is stored. */
+    public File getCredentialsTargetDir() {
+        return dataDir;
+    }
+
+    /**
+     * Validates a downloaded OAuth client JSON (client_id and client_secret present)
+     * and copies it to the writable credentials location. Never logs the secret.
+     */
+    public void importCredentials(File source) throws Exception {
+        String json = new String(java.nio.file.Files.readAllBytes(source.toPath()), "UTF-8");
+        String clientId = extractValue(json, "client_id");
+        String clientSecret = extractValue(json, "client_secret");
+        if (clientId == null || clientId.isEmpty() || clientSecret == null || clientSecret.isEmpty()) {
+            throw new Exception("El archivo no es válido: no contiene client_id y client_secret.\n"
+                    + "Descarga el JSON de un ID de cliente OAuth de tipo 'Aplicación de escritorio'.");
+        }
+        if (!dataDir.exists()) dataDir.mkdirs();
+        java.nio.file.Files.copy(source.toPath(), new File(dataDir, "google_credentials.json").toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    }
+
     /**
      * Authenticates with Google. Opens browser if needed.
      * Tokens are stored in config/tokens/ for reuse.
