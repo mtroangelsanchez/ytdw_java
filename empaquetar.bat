@@ -2,12 +2,15 @@
 setlocal
 REM ============================================================
 REM  Empaqueta YouTube Downloader como app-image Windows (sin JDK)
-REM  Salida: dist\YouTubeDownloader\ , dist\YouTubeDownloader.zip
-REM  y, si WiX esta instalado, dist\YouTubeDownloader-2.0.0.exe
+REM  Salida: %OUT%\YouTubeDownloader\ , %OUT%\YouTubeDownloader.zip
+REM  y, si WiX esta instalado, %OUT%\YouTubeDownloader-2.0.0.exe
 REM ============================================================
 cd /d "%~dp0"
 set APP=YouTubeDownloader
 set VER=2.0.0
+REM Carpeta de salida (por defecto dist2; o pasa otra como primer parametro)
+set OUT=dist2
+if not [%~1]==[] set OUT=%~1
 
 REM --- JDK 21 (ruta indicada; si no existe, la instalada en esta PC)
 set JAVA_HOME=C:\D\Desarrollo\Software\Java\jdk-21.0.11
@@ -38,34 +41,34 @@ echo [4/6] Creando app-image con jpackage...
 if exist build\input rmdir /s /q build\input
 mkdir build\input
 copy /y target\youtube-downloader-%VER%.jar build\input\ >nul
-if exist dist\%APP% rmdir /s /q dist\%APP%
-if not exist dist mkdir dist
+if exist %OUT%\%APP% rmdir /s /q %OUT%\%APP%
+if not exist %OUT% mkdir %OUT%
 jpackage --type app-image --name %APP% --app-version %VER% --input build\input ^
   --main-jar youtube-downloader-%VER%.jar --main-class com.ytdownloader.Main ^
-  --runtime-image build\runtime --dest dist ^
+  --runtime-image build\runtime --dest %OUT% ^
   --java-options "-Dytdownloader.home=$APPDIR\.." --java-options "-Dfile.encoding=UTF-8"
 if errorlevel 1 ( echo ERROR: jpackage fallo. & exit /b 1 )
 
 echo [5/6] Copiando herramientas (tools\) a la app...
-mkdir dist\%APP%\tools
-copy /y tools\yt-dlp.exe dist\%APP%\tools\ >nul
+mkdir %OUT%\%APP%\tools
+copy /y tools\yt-dlp.exe %OUT%\%APP%\tools\ >nul
 set FF=
 for /d %%d in (tools\ffmpeg*) do if exist "%%d\bin\ffmpeg.exe" set FF=%%d\bin
 if defined FF (
-    copy /y "%FF%\ffmpeg.exe" dist\%APP%\tools\ >nul
-    copy /y "%FF%\ffprobe.exe" dist\%APP%\tools\ >nul
+    copy /y "%FF%\ffmpeg.exe" %OUT%\%APP%\tools\ >nul
+    copy /y "%FF%\ffprobe.exe" %OUT%\%APP%\tools\ >nul
 ) else if exist tools\ffmpeg.exe (
-    copy /y tools\ffmpeg.exe dist\%APP%\tools\ >nul
+    copy /y tools\ffmpeg.exe %OUT%\%APP%\tools\ >nul
 ) else (
-    echo AVISO: ffmpeg no encontrado en tools\. Copialo a dist\%APP%\tools\ manualmente.
+    echo AVISO: ffmpeg no encontrado en tools\. Copialo a %OUT%\%APP%\tools\ manualmente.
 )
-mkdir dist\%APP%\config
-copy /y docs\LEEME.txt dist\%APP%\config\LEEME.txt >nul
-copy /y docs\GUIA_INICIO.txt dist\%APP%\GUIA_INICIO.txt >nul
+mkdir %OUT%\%APP%\config
+copy /y docs\LEEME.txt %OUT%\%APP%\config\LEEME.txt >nul
+copy /y docs\GUIA_INICIO.txt %OUT%\%APP%\GUIA_INICIO.txt >nul
 
 echo [6/6] Creando ZIP...
-if exist dist\%APP%.zip del dist\%APP%.zip
-powershell -NoProfile -Command "Compress-Archive -Path 'dist\%APP%' -DestinationPath 'dist\%APP%.zip' -CompressionLevel Optimal"
+if exist %OUT%\%APP%.zip del %OUT%\%APP%.zip
+powershell -NoProfile -Command "Compress-Archive -Path '%OUT%\%APP%' -DestinationPath '%OUT%\%APP%.zip' -CompressionLevel Optimal"
 
 REM --- Instalador .exe (opcional): requiere WiX Toolset en el PATH
 set WIX=
@@ -73,10 +76,10 @@ where candle.exe >nul 2>&1 && set WIX=1
 where wix.exe >nul 2>&1 && set WIX=1
 if defined WIX (
     echo Creando instalador con WiX...
-    jpackage --type exe --name %APP% --app-version %VER% --app-image dist\%APP% --dest dist --win-menu --win-shortcut --win-dir-chooser
+    jpackage --type exe --name %APP% --app-version %VER% --app-image %OUT%\%APP% --dest %OUT% --win-menu --win-shortcut --win-dir-chooser
 ) else (
     echo WiX Toolset no esta instalado: se omite el instalador .exe. Instala WiX Toolset 3.x ^(https://github.com/wixtoolset/wix3/releases^), agregalo al PATH y reejecuta.
 )
 echo.
-echo Listo: dist\%APP%\%APP%.exe  y  dist\%APP%.zip
+echo Listo: %OUT%\%APP%\%APP%.exe  y  %OUT%\%APP%.zip
 endlocal

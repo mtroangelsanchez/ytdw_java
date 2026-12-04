@@ -6,3 +6,4 @@ client_secret_*.json
 dependency-reduced-pom.xml
 dist/
 build/
+dist2/
