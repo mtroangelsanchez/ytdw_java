@@ -32,12 +32,28 @@ public class GoogleAuthService {
     private static final int AUTH_PORT = -1; // dynamic port
 
     private final File configDir;
+    private final File dataDir; // writable location for tokens
     private NetHttpTransport httpTransport;
     private Credential credential;
 
     public GoogleAuthService(File baseDir) {
         this.configDir = new File(baseDir, "config");
+        if (System.getProperty("ytdownloader.home") != null) {
+            // Packaged app: app folder may be read-only; keep tokens in %APPDATA%
+            String appData = System.getenv("APPDATA");
+            File root = appData != null ? new File(appData) : new File(System.getProperty("user.home"));
+            this.dataDir = new File(root, "YouTubeDownloader");
+        } else {
+            this.dataDir = configDir;
+        }
+        if (!dataDir.exists()) dataDir.mkdirs();
         if (!configDir.exists()) configDir.mkdirs();
+    }
+
+    private File findCredentialsFile() {
+        File f = new File(configDir, "google_credentials.json");
+        File alt = new File(dataDir, "google_credentials.json");
+        return (!f.exists() && alt.exists()) ? alt : f;
     }
 
     /**
@@ -47,7 +63,7 @@ public class GoogleAuthService {
     public Credential authorize() throws Exception {
         httpTransport = GoogleNetHttpTransport.newTrustedTransport();
 
-        File credFile = new File(configDir, "google_credentials.json");
+        File credFile = findCredentialsFile();
         if (!credFile.exists()) {
             throw new Exception("Archivo config/google_credentials.json no encontrado.\n"
                     + "Descárgalo de Google Cloud Console (OAuth 2.0 → Aplicación de escritorio).");
@@ -70,7 +86,7 @@ public class GoogleAuthService {
             }
         }
 
-        File tokenDir = new File(configDir, "tokens");
+        File tokenDir = new File(dataDir, "tokens");
         GoogleAuthorizationCodeFlow flow = new GoogleAuthorizationCodeFlow.Builder(
                 httpTransport, JSON_FACTORY, clientSecrets, SCOPES)
                 .setDataStoreFactory(new FileDataStoreFactory(tokenDir))
@@ -138,7 +154,7 @@ public class GoogleAuthService {
      * Returns true if there are stored tokens (may still need refresh).
      */
     public boolean hasStoredTokens() {
-        File tokenDir = new File(configDir, "tokens");
+        File tokenDir = new File(dataDir, "tokens");
         return tokenDir.exists() && tokenDir.listFiles() != null
                 && tokenDir.listFiles().length > 0;
     }
@@ -147,7 +163,7 @@ public class GoogleAuthService {
      * Deletes stored tokens (logout).
      */
     public void logout() {
-        File tokenDir = new File(configDir, "tokens");
+        File tokenDir = new File(dataDir, "tokens");
         if (tokenDir.exists()) {
             File[] files = tokenDir.listFiles();
             if (files != null) {

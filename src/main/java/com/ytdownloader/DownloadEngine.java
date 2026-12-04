@@ -218,6 +218,11 @@ public class DownloadEngine {
     }
 
     static File getBaseDir() {
+        // 0. Packaged app (jpackage): launcher sets -Dytdownloader.home=<app folder>
+        String home = System.getProperty("ytdownloader.home");
+        if (home != null && !home.isEmpty()) {
+            try { return new File(home).getCanonicalFile(); } catch (Exception e) { return new File(home); }
+        }
         // 1. Try current working directory (where the BAT runs from)
         File cwd = new File(System.getProperty("user.dir"));
         if (new File(cwd, "config").exists() || new File(cwd, "tools").exists()) {
