@@ -1,0 +1,185 @@
+package com.ytdownloader;
+
+import com.google.api.client.auth.oauth2.Credential;
+import com.google.api.client.extensions.java6.auth.oauth2.AuthorizationCodeInstalledApp;
+import com.google.api.client.extensions.jetty.auth.oauth2.LocalServerReceiver;
+import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow;
+import com.google.api.client.googleapis.auth.oauth2.GoogleClientSecrets;
+import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
+import com.google.api.client.http.javanet.NetHttpTransport;
+import com.google.api.client.json.JsonFactory;
+import com.google.api.client.json.jackson2.JacksonFactory;
+import com.google.api.client.util.store.FileDataStoreFactory;
+import com.google.api.services.drive.Drive;
+import com.google.api.services.youtube.YouTube;
+
+import java.io.*;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Manages Google OAuth2 authentication using official Google SDK.
+ */
+public class GoogleAuthService {
+
+    private static final String APP_NAME = "YouTube Playlist Downloader";
+    private static final JsonFactory JSON_FACTORY = JacksonFactory.getDefaultInstance();
+    private static final List<String> SCOPES = Arrays.asList(
+            "https://www.googleapis.com/auth/youtube.readonly",
+            "https://www.googleapis.com/auth/drive.file"
+    );
+
+    private static final int AUTH_PORT = -1; // dynamic port
+
+    private final File configDir;
+    private NetHttpTransport httpTransport;
+    private Credential credential;
+
+    public GoogleAuthService(File baseDir) {
+        this.configDir = new File(baseDir, "config");
+        if (!configDir.exists()) configDir.mkdirs();
+    }
+
+    /**
+     * Authenticates with Google. Opens browser if needed.
+     * Tokens are stored in config/tokens/ for reuse.
+     */
+    public Credential authorize() throws Exception {
+        httpTransport = GoogleNetHttpTransport.newTrustedTransport();
+
+        File credFile = new File(configDir, "google_credentials.json");
+        if (!credFile.exists()) {
+            throw new Exception("Archivo config/google_credentials.json no encontrado.\n"
+                    + "Descárgalo de Google Cloud Console (OAuth 2.0 → Aplicación de escritorio).");
+        }
+
+        GoogleClientSecrets clientSecrets;
+        try (InputStream in = new FileInputStream(credFile)) {
+            // Try loading as-is first (Google's format: {"installed":{...}})
+            try {
+                clientSecrets = GoogleClientSecrets.load(JSON_FACTORY, new InputStreamReader(in));
+                // Validate it loaded correctly
+                if (clientSecrets.getDetails() == null || clientSecrets.getDetails().getClientId() == null) {
+                    throw new Exception("formato incorrecto");
+                }
+            } catch (Exception e) {
+                // Flat format: {"client_id":"...", "client_secret":"..."}
+                // Convert to Google's expected format
+                in.close();
+                clientSecrets = loadFlatCredentials(credFile);
+            }
+        }
+
+        File tokenDir = new File(configDir, "tokens");
+        GoogleAuthorizationCodeFlow flow = new GoogleAuthorizationCodeFlow.Builder(
+                httpTransport, JSON_FACTORY, clientSecrets, SCOPES)
+                .setDataStoreFactory(new FileDataStoreFactory(tokenDir))
+                .setAccessType("offline")
+                .build();
+
+        LocalServerReceiver receiver = new LocalServerReceiver.Builder()
+                .setHost("localhost")
+                .setPort(AUTH_PORT)
+                .setCallbackPath("/callback")
+                .build();
+
+        System.out.println("[AUTH] Callback server en: http://localhost:" + receiver.getPort() + "/callback");
+
+        credential = new AuthorizationCodeInstalledApp(flow, receiver).authorize("user");
+        System.out.println("[AUTH] Autenticación completada.");
+        return credential;
+    }
+
+    private GoogleClientSecrets loadFlatCredentials(File credFile) throws Exception {
+        // Read flat JSON and wrap in {"installed":{...}} format
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(credFile), "UTF-8"))) {
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+        }
+        String json = sb.toString().trim();
+
+        // Extract client_id and client_secret manually
+        String clientId = extractValue(json, "client_id");
+        String clientSecret = extractValue(json, "client_secret");
+
+        if (clientId == null || clientSecret == null) {
+            throw new Exception("No se encontró client_id o client_secret en google_credentials.json");
+        }
+
+        // Build proper format
+        String wrapped = "{\"installed\":{"
+                + "\"client_id\":\"" + clientId + "\","
+                + "\"client_secret\":\"" + clientSecret + "\","
+                + "\"auth_uri\":\"https://accounts.google.com/o/oauth2/auth\","
+                + "\"token_uri\":\"https://oauth2.googleapis.com/token\","
+                + "\"redirect_uris\":[\"http://localhost\"]"
+                + "}}";
+
+        return GoogleClientSecrets.load(JSON_FACTORY,
+                new java.io.StringReader(wrapped));
+    }
+
+    private String extractValue(String json, String key) {
+        String pattern = "\"" + key + "\"";
+        int idx = json.indexOf(pattern);
+        if (idx < 0) return null;
+        int colonIdx = json.indexOf(':', idx + pattern.length());
+        if (colonIdx < 0) return null;
+        String after = json.substring(colonIdx + 1).trim();
+        if (after.startsWith("\"")) {
+            int end = after.indexOf('"', 1);
+            return end > 0 ? after.substring(1, end) : null;
+        }
+        return null;
+    }
+
+    /**
+     * Returns true if there are stored tokens (may still need refresh).
+     */
+    public boolean hasStoredTokens() {
+        File tokenDir = new File(configDir, "tokens");
+        return tokenDir.exists() && tokenDir.listFiles() != null
+                && tokenDir.listFiles().length > 0;
+    }
+
+    /**
+     * Deletes stored tokens (logout).
+     */
+    public void logout() {
+        File tokenDir = new File(configDir, "tokens");
+        if (tokenDir.exists()) {
+            File[] files = tokenDir.listFiles();
+            if (files != null) {
+                for (File f : files) f.delete();
+            }
+        }
+        credential = null;
+    }
+
+    public boolean isLoggedIn() {
+        return credential != null;
+    }
+
+    public YouTube getYouTubeService() throws Exception {
+        if (credential == null) authorize();
+        return new YouTube.Builder(httpTransport, JSON_FACTORY, credential)
+                .setApplicationName(APP_NAME)
+                .build();
+    }
+
+    public Drive getDriveService() throws Exception {
+        if (credential == null) authorize();
+        return new Drive.Builder(httpTransport, JSON_FACTORY, credential)
+                .setApplicationName(APP_NAME)
+                .build();
+    }
+
+    public NetHttpTransport getHttpTransport() {
+        return httpTransport;
+    }
+
+    public static JsonFactory getJsonFactory() {
+        return JSON_FACTORY;
+    }
+}

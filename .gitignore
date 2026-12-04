@@ -1,0 +1,6 @@
+target/
+bin/
+config/
+client_secret_*.json
+.agents/
+dependency-reduced-pom.xml
