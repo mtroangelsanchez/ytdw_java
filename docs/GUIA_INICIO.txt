@@ -34,9 +34,27 @@ YOUTUBE DOWNLOADER - GUIA DE INICIO RAPIDO
    - Si mueves o copias los tokens a otro equipo o usuario, vuelve a iniciar sesion
      (o borra la carpeta tokens\ y pulsa "Iniciar Sesion").
 
-5. ACTUALIZAR yt-dlp
+5. ENVIAR MUSICA AL TELEFONO ANDROID (cable USB + ADB)
+   En el telefono (una sola vez):
+     a) Ajustes > Acerca del telefono > pulsa 7 veces "Numero de compilacion" para activar
+        las Opciones de desarrollador.
+     b) Ajustes > Opciones de desarrollador > activa "Depuracion USB".
+     c) Conecta el cable USB (modo "Transferencia de archivos") y acepta en el telefono el aviso
+        "Permitir depuracion USB" (marca "Permitir siempre desde este equipo").
+   En la app: pestana "Enviar al telefono":
+     - Pulsa "Detectar" y elige el telefono. Si dice "No autorizado", desbloquea el telefono y
+       acepta el aviso; si no aparece nada, revisa el cable o el driver.
+     - Escribe el nombre de la carpeta destino (por defecto: miplaylistytb). Se guarda en
+       /sdcard/Music/<carpeta>. Solo se conservan letras, numeros, espacio, _ - y .
+     - Elige el origen (carpeta de descargas de la app o archivos sueltos) y pulsa "Enviar al telefono".
+     - Los archivos se indexan para que aparezcan en tu reproductor de musica.
+   Drivers: Samsung y Xiaomi (y algunas otras marcas) pueden requerir su driver USB OEM en Windows
+   (Samsung USB Driver, Xiaomi USB Driver / Mi PC Suite). Windows 10/11 suele bastar para otros equipos.
+   adb.exe forma parte de Android SDK Platform-Tools de Google (licencia Apache-2.0); viene en tools\.
+   No hay envio automatico al terminar las descargas: usa el boton manual.
+6. ACTUALIZAR yt-dlp
    - Si las descargas fallan, actualiza yt-dlp: abre una consola en la carpeta tools\ y ejecuta
        yt-dlp.exe -U
 
-6. SEGURIDAD
+7. SEGURIDAD
    - No compartas google_credentials.json ni la carpeta tokens\.

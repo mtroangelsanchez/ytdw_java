@@ -78,6 +78,7 @@ public class YouTubeDownloaderGUI extends JFrame {
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("📥 Descargar URL", buildDownloadTab());
         tabs.addTab("👤 Cuenta Google", buildGoogleTab());
+        tabs.addTab("📱 Enviar al teléfono", buildPhoneTab());
         main.add(tabs, BorderLayout.CENTER);
 
         JPanel bottom = new JPanel(new BorderLayout(5, 5));
@@ -107,6 +108,141 @@ public class YouTubeDownloaderGUI extends JFrame {
         if (authService.hasStoredTokens()) {
             try { authService.authorize(); onLoginSuccess(); } catch (Exception ex) { /* ignore */ }
         }
+    }
+
+    // ================= Enviar al telefono (ADB) =================
+    private final AdbService adb = new AdbService();
+    private JComboBox<AdbService.Device> phoneCombo;
+    private JTextField phoneFolderField;
+    private JRadioButton srcDownloadsRadio, srcFilesRadio;
+    private JLabel phoneFilesLabel;
+    private JButton phoneDetectBtn, phoneChooseBtn, phoneSendBtn;
+    private List<File> phoneChosenFiles = new ArrayList<>();
+
+    private static final String[] MEDIA_EXT = {"mp3","m4a","aac","opus","ogg","wav","flac","wma","mp4","mkv","webm","mov","3gp"};
+
+    private static boolean isMediaFile(File f) {
+        String n = f.getName().toLowerCase();
+        for (String e : MEDIA_EXT) if (n.endsWith("." + e)) return true;
+        return false;
+    }
+
+    private JPanel buildPhoneTab() {
+        JPanel p = new JPanel(new GridBagLayout());
+        p.setBorder(new EmptyBorder(10, 10, 10, 10));
+        GridBagConstraints g = new GridBagConstraints();
+        g.insets = new Insets(5, 5, 5, 5);
+        g.fill = GridBagConstraints.HORIZONTAL;
+        g.gridx = 0; g.gridy = 0; g.weightx = 0;
+        p.add(new JLabel("Teléfono:"), g);
+        phoneCombo = new JComboBox<>();
+        g.gridx = 1; g.weightx = 1;
+        p.add(phoneCombo, g);
+        phoneDetectBtn = new JButton("Detectar");
+        phoneDetectBtn.addActionListener(e -> detectPhones());
+        g.gridx = 2; g.weightx = 0;
+        p.add(phoneDetectBtn, g);
+
+        g.gridx = 0; g.gridy = 1;
+        p.add(new JLabel("Carpeta destino:"), g);
+        phoneFolderField = new JTextField(AdbService.DEFAULT_FOLDER);
+        g.gridx = 1; g.weightx = 1;
+        p.add(phoneFolderField, g);
+        g.gridx = 2; g.weightx = 0;
+        p.add(new JLabel("(en /sdcard/Music/)"), g);
+
+        srcDownloadsRadio = new JRadioButton("Carpeta de descargas de la app", true);
+        srcFilesRadio = new JRadioButton("Elegir archivos...");
+        ButtonGroup bg = new ButtonGroup();
+        bg.add(srcDownloadsRadio); bg.add(srcFilesRadio);
+        g.gridx = 0; g.gridy = 2; g.gridwidth = 3; g.weightx = 1;
+        p.add(srcDownloadsRadio, g);
+        JPanel filesRow = new JPanel(new BorderLayout(5, 0));
+        filesRow.add(srcFilesRadio, BorderLayout.WEST);
+        phoneFilesLabel = new JLabel("(ninguno)");
+        filesRow.add(phoneFilesLabel, BorderLayout.CENTER);
+        phoneChooseBtn = new JButton("Examinar...");
+        phoneChooseBtn.addActionListener(e -> choosePhoneFiles());
+        filesRow.add(phoneChooseBtn, BorderLayout.EAST);
+        g.gridy = 3;
+        p.add(filesRow, g);
+
+        phoneSendBtn = new JButton("📱 Enviar al teléfono");
+        phoneSendBtn.addActionListener(e -> sendToPhone());
+        g.gridy = 4; g.fill = GridBagConstraints.NONE; g.anchor = GridBagConstraints.WEST;
+        p.add(phoneSendBtn, g);
+
+        JTextArea help = new JTextArea(AdbService.HELP_NO_DEVICES + "\nSolo se envian los archivos elegidos; no se envian credenciales ni datos de tu cuenta Google.");
+        help.setEditable(false); help.setLineWrap(true); help.setWrapStyleWord(true); help.setOpaque(false);
+        g.gridy = 5; g.weighty = 1; g.fill = GridBagConstraints.HORIZONTAL; g.anchor = GridBagConstraints.NORTHWEST;
+        p.add(help, g);
+        return p;
+    }
+
+    private void choosePhoneFiles() {
+        JFileChooser c = new JFileChooser(outputDirField.getText());
+        c.setMultiSelectionEnabled(true);
+        c.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Audio/Video", MEDIA_EXT));
+        if (c.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            phoneChosenFiles = new ArrayList<>(java.util.Arrays.asList(c.getSelectedFiles()));
+            phoneFilesLabel.setText(phoneChosenFiles.size() + " archivo(s)");
+            srcFilesRadio.setSelected(true);
+        }
+    }
+
+    private void detectPhones() {
+        phoneDetectBtn.setEnabled(false);
+        new Thread(() -> {
+            try {
+                List<AdbService.Device> devs = adb.listDevices();
+                SwingUtilities.invokeLater(() -> {
+                    phoneCombo.removeAllItems();
+                    for (AdbService.Device d : devs) phoneCombo.addItem(d);
+                });
+                if (devs.isEmpty()) log("📱 " + AdbService.HELP_NO_DEVICES);
+                for (AdbService.Device d : devs) log("📱 " + d);
+            } catch (Exception ex) {
+                log("❌ " + ex.getMessage());
+            } finally {
+                SwingUtilities.invokeLater(() -> phoneDetectBtn.setEnabled(true));
+            }
+        }, "adb-detect").start();
+    }
+
+    private void collectMedia(File dir, List<File> out) {
+        File[] fs = dir.listFiles();
+        if (fs == null) return;
+        for (File f : fs) {
+            if (f.isDirectory()) collectMedia(f, out);
+            else if (isMediaFile(f)) out.add(f);
+        }
+    }
+
+    private void sendToPhone() {
+        AdbService.Device sel = (AdbService.Device) phoneCombo.getSelectedItem();
+        if (sel == null) { log("📱 Pulsa 'Detectar' primero. " + AdbService.HELP_NO_DEVICES); return; }
+        if (sel.state != AdbService.State.DEVICE) { log("📱 " + sel); return; }
+        final List<File> files = new ArrayList<>();
+        if (srcFilesRadio.isSelected()) files.addAll(phoneChosenFiles);
+        else collectMedia(new File(outputDirField.getText().trim()), files);
+        if (files.isEmpty()) { log("📱 No hay archivos de audio/video para enviar."); return; }
+        final String folder = AdbService.sanitizeFolderName(phoneFolderField.getText());
+        phoneFolderField.setText(folder);
+        final List<String> serials = List.of(sel.serial);
+        phoneSendBtn.setEnabled(false); phoneDetectBtn.setEnabled(false);
+        progressBar.setIndeterminate(false); progressBar.setValue(0); progressBar.setString("0%");
+        new Thread(() -> {
+            try {
+                log("📱 Enviando " + files.size() + " archivo(s) a /sdcard/Music/" + folder);
+                int ok = adb.push(serials, folder, files, this::log, pct -> SwingUtilities.invokeLater(() -> {
+                    progressBar.setValue(pct); progressBar.setString(pct + "%"); }), () -> false);
+                log("✅ Enviados " + ok + " de " + files.size() + " a /sdcard/Music/" + folder);
+            } catch (Exception ex) {
+                log("❌ " + ex.getMessage());
+            } finally {
+                SwingUtilities.invokeLater(() -> { phoneSendBtn.setEnabled(true); phoneDetectBtn.setEnabled(true); });
+            }
+        }, "adb-send").start();
     }
 
     private JPanel buildDownloadTab() {

@@ -52,6 +52,14 @@ if errorlevel 1 ( echo ERROR: jpackage fallo. & exit /b 1 )
 echo [5/6] Copiando herramientas (tools\) a la app...
 mkdir %OUT%\%APP%\tools
 copy /y tools\yt-dlp.exe %OUT%\%APP%\tools\ >nul
+REM adb (Android platform-tools, Apache-2.0) para enviar al telefono
+if exist tools\adb.exe (
+    copy /y tools\adb.exe %OUT%\%APP%\tools\ >nul
+    copy /y tools\AdbWinApi.dll %OUT%\%APP%\tools\ >nul
+    copy /y tools\AdbWinUsbApi.dll %OUT%\%APP%\tools\ >nul
+) else (
+    echo AVISO: tools\adb.exe no encontrado: la funcion "Enviar al telefono" no estara disponible.
+)
 set FF=
 for /d %%d in (tools\ffmpeg*) do if exist "%%d\bin\ffmpeg.exe" set FF=%%d\bin
 if defined FF (
