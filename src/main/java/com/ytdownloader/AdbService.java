@@ -18,7 +18,11 @@ public class AdbService {
         public final String serial;
         public final State state;
         public final String raw;
-        Device(String serial, State state, String raw) { this.serial = serial; this.state = state; this.raw = raw; }
+        public final String model; // puede ser null
+        Device(String serial, State state, String raw, String model) { this.serial = serial; this.state = state; this.raw = raw; this.model = model; }
+        public boolean selectable() { return state == State.DEVICE; }
+        /** Nombre para mostrar y para prefijar el log: modelo (serial) o solo serial. */
+        public String label() { return model == null ? serial : model + " (" + serial + ")"; }
         public String message() {
             switch (state) {
                 case DEVICE: return "Listo";
@@ -27,7 +31,7 @@ public class AdbService {
                 default: return "Estado: " + raw;
             }
         }
-        @Override public String toString() { return serial + " - " + message(); }
+        @Override public String toString() { return label() + " - " + message(); }
     }
 
     public static final String HELP_NO_DEVICES =
@@ -81,7 +85,14 @@ public class AdbService {
     /** Comillas simples para el shell remoto de Android. */
     static String shQuote(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
 
-    /** Interpreta la salida de `adb devices`. */
+    /** Solo los telefonos en estado "device" pueden recibir archivos. */
+    public static List<Device> selectable(List<Device> all) {
+        List<Device> r = new ArrayList<>();
+        for (Device d : all) if (d.selectable()) r.add(d);
+        return r;
+    }
+
+    /** Interpreta la salida de `adb devices -l`. */
     public static List<Device> parseDevices(String output) {
         List<Device> list = new ArrayList<>();
         if (output == null) return list;
@@ -97,7 +108,9 @@ public class AdbService {
                 case "offline": st = State.OFFLINE; break;
                 default: st = State.OTHER;
             }
-            list.add(new Device(p[0], st, p[1]));
+            String model = null;
+            for (int k = 2; k < p.length; k++) if (p[k].startsWith("model:") && p[k].length() > 6) model = p[k].substring(6).replace('_', ' ');
+            list.add(new Device(p[0], st, p[1], model));
         }
         return list;
     }
@@ -132,41 +145,96 @@ public class AdbService {
 
     public List<Device> listDevices() throws Exception {
         if (!isAvailable()) throw new IOException("No se encontro adb.exe (tools\\adb.exe ni en el PATH).");
-        return parseDevices(run(List.of("devices"), 30, null).out);
+        return parseDevices(run(List.of("devices", "-l"), 30, null).out);
+    }
+    /** Resultado del envio a un telefono. */
+    public static class DeviceResult {
+        public final String label;
+        public final int sent, total;
+        public final String error; // null si todo fue bien
+        DeviceResult(String label, int sent, int total, String error) { this.label = label; this.sent = sent; this.total = total; this.error = error; }
+        public boolean ok() { return error == null && sent == total; }
+        @Override public String toString() {
+            return label + ": " + (ok() ? "OK (" + sent + "/" + total + ")" : "FALLO (" + sent + "/" + total + ")" + (error != null ? " - " + error : ""));
+        }
+    }
+
+    /** true si la salida de adb indica que el telefono se desconecto o dejo de responder. */
+    static boolean isDisconnected(String out) {
+        if (out == null) return false;
+        String s = out.toLowerCase();
+        return s.contains("not found") || s.contains("offline") || s.contains("no devices") || s.contains("closed")
+            || s.contains("protocol fault") || s.contains("unauthorized") || s.contains("device disconnected");
     }
 
     /**
-     * Envia los archivos a /sdcard/Music/&lt;carpeta&gt; en cada serial. Devuelve la cantidad de archivos enviados con exito
-     * (sumando todos los telefonos).
+     * Envia los archivos a /sdcard/Music/&lt;carpeta&gt; en todos los telefonos indicados (en paralelo, maximo 3 a la vez).
+     * Un fallo en un telefono no detiene a los demas. Bloquea hasta terminar; llamar fuera del hilo de Swing.
      */
-    public int push(List<String> serials, String folderName, List<File> files, Consumer<String> log,
+    public List<DeviceResult> pushAll(List<Device> devices, String folderName, List<File> files, Consumer<String> log,
                     Consumer<Integer> progressPercent, java.util.function.BooleanSupplier cancelled) throws Exception {
         if (!isAvailable()) throw new IOException("No se encontro adb.exe (tools\\adb.exe ni en el PATH).");
-        String folder = sanitizeFolderName(folderName);
-        String remoteDir = REMOTE_MUSIC + folder;
-        int total = Math.max(1, serials.size() * files.size()), done = 0, ok = 0;
-        for (String serial : serials) {
-            if (!serial.matches("[A-Za-z0-9._:\\-]+")) { log.accept("Serial invalido omitido: " + serial); done += files.size(); continue; }
-            log.accept("Telefono " + serial + ": creando " + remoteDir);
+        String remoteDir = REMOTE_MUSIC + sanitizeFolderName(folderName);
+        int total = Math.max(1, devices.size() * files.size());
+        java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(Math.max(1, Math.min(3, devices.size())));
+        List<java.util.concurrent.Future<DeviceResult>> futures = new ArrayList<>();
+        try {
+            for (Device d : devices) {
+                futures.add(pool.submit(() -> pushOne(d, remoteDir, files, log, () -> {
+                    if (progressPercent != null) progressPercent.accept(done.incrementAndGet() * 100 / total);
+                }, cancelled)));
+            }
+            List<DeviceResult> results = new ArrayList<>();
+            for (int k = 0; k < futures.size(); k++) {
+                try { results.add(futures.get(k).get()); }
+                catch (java.util.concurrent.ExecutionException ex) {
+                    results.add(new DeviceResult(devices.get(k).label(), 0, files.size(), String.valueOf(ex.getCause())));
+                }
+            }
+            return results;
+        } finally { pool.shutdown(); }
+    }
+
+    private DeviceResult pushOne(Device d, String remoteDir, List<File> files, Consumer<String> log, Runnable fileDone,
+                                 java.util.function.BooleanSupplier cancelled) {
+        String tag = "[" + d.label() + "] ";
+        String serial = d.serial;
+        int ok = 0, n = files.size();
+        if (!serial.matches("[A-Za-z0-9._:\\-]+")) return new DeviceResult(d.label(), 0, n, "serial invalido");
+        try {
+            log.accept(tag + "creando " + remoteDir);
             Result mk = run(List.of("-s", serial, "shell", "mkdir", "-p", shQuote(remoteDir)), 30, null);
-            if (mk.code != 0) { log.accept("No se pudo crear la carpeta: " + mk.out.trim()); done += files.size(); continue; }
-            for (File f : files) {
-                if (cancelled != null && cancelled.getAsBoolean()) { log.accept("Envio cancelado."); return ok; }
-                log.accept("Enviando " + f.getName() + " ...");
+            if (mk.code != 0) {
+                String msg = isDisconnected(mk.out) ? "telefono desconectado" : "no se pudo crear la carpeta: " + mk.out.trim();
+                log.accept(tag + msg);
+                return new DeviceResult(d.label(), 0, n, msg);
+            }
+            for (int k = 0; k < n; k++) {
+                File f = files.get(k);
+                if (cancelled != null && cancelled.getAsBoolean()) { log.accept(tag + "envio cancelado."); return new DeviceResult(d.label(), ok, n, "cancelado"); }
+                log.accept(tag + "enviando " + f.getName() + " (" + (k + 1) + "/" + n + ")");
                 Result r = run(List.of("-s", serial, "push", f.getAbsolutePath(), remoteDir + "/"), 3600, null);
                 if (r.code == 0) {
                     ok++;
                     scan(serial, remoteDir + "/" + f.getName());
+                    log.accept(tag + "OK " + f.getName());
+                    fileDone.run();
+                } else if (isDisconnected(r.out)) {
+                    log.accept(tag + "telefono desconectado durante el envio; se omiten los archivos restantes.");
+                    for (int m = k; m < n; m++) fileDone.run();
+                    return new DeviceResult(d.label(), ok, n, "telefono desconectado");
                 } else {
-                    log.accept("Error al enviar " + f.getName() + ": " + r.out.trim());
+                    log.accept(tag + "error al enviar " + f.getName() + ": " + r.out.trim());
+                    fileDone.run();
                 }
-                done++;
-                if (progressPercent != null) progressPercent.accept(done * 100 / total);
             }
+            return new DeviceResult(d.label(), ok, n, ok == n ? null : (n - ok) + " archivo(s) con error");
+        } catch (Exception ex) {
+            log.accept(tag + "error: " + ex.getMessage());
+            return new DeviceResult(d.label(), ok, n, ex.getMessage());
         }
-        return ok;
     }
-
     /** Pide al telefono indexar el archivo para que los reproductores lo vean. Se ignoran los fallos. */
     private void scan(String serial, String remoteFile) {
         try {

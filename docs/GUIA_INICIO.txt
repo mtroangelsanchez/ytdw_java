@@ -48,6 +48,10 @@ YOUTUBE DOWNLOADER - GUIA DE INICIO RAPIDO
        /sdcard/Music/<carpeta>. Solo se conservan letras, numeros, espacio, _ - y .
      - Elige el origen (carpeta de descargas de la app o archivos sueltos) y pulsa "Enviar al telefono".
      - Los archivos se indexan para que aparezcan en tu reproductor de musica.
+     - Varios telefonos (hasta 3 por cable USB a la vez): pulsa Detectar, marca los telefonos que quieras
+       (o "Seleccionar todos") y pulsa Enviar: se envia a todos los marcados con la misma carpeta. Los
+       no autorizados o sin conexion aparecen deshabilitados. Si uno falla o se desconecta, los demas
+       continuan y al final el registro muestra el resumen OK/FALLO por telefono.
    Drivers: Samsung y Xiaomi (y algunas otras marcas) pueden requerir su driver USB OEM en Windows
    (Samsung USB Driver, Xiaomi USB Driver / Mi PC Suite). Windows 10/11 suele bastar para otros equipos.
    adb.exe forma parte de Android SDK Platform-Tools de Google (licencia Apache-2.0); viene en tools\.

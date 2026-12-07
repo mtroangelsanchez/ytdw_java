@@ -112,7 +112,10 @@ public class YouTubeDownloaderGUI extends JFrame {
 
     // ================= Enviar al telefono (ADB) =================
     private final AdbService adb = new AdbService();
-    private JComboBox<AdbService.Device> phoneCombo;
+    private JPanel phoneListPanel;
+    private final List<JCheckBox> phoneChecks = new ArrayList<>();
+    private final List<AdbService.Device> phoneDevices = new ArrayList<>();
+    private JButton phoneSelectAllBtn;
     private JTextField phoneFolderField;
     private JRadioButton srcDownloadsRadio, srcFilesRadio;
     private JLabel phoneFilesLabel;
@@ -135,13 +138,21 @@ public class YouTubeDownloaderGUI extends JFrame {
         g.fill = GridBagConstraints.HORIZONTAL;
         g.gridx = 0; g.gridy = 0; g.weightx = 0;
         p.add(new JLabel("Teléfono:"), g);
-        phoneCombo = new JComboBox<>();
+        phoneListPanel = new JPanel();
+        phoneListPanel.setLayout(new BoxLayout(phoneListPanel, BoxLayout.Y_AXIS));
+        phoneListPanel.add(new JLabel("(pulsa Detectar)"));
+        JScrollPane phoneScroll = new JScrollPane(phoneListPanel);
+        phoneScroll.setPreferredSize(new Dimension(300, 90));
         g.gridx = 1; g.weightx = 1;
-        p.add(phoneCombo, g);
+        p.add(phoneScroll, g);
+        JPanel detectBtns = new JPanel(new GridLayout(2, 1, 0, 3));
         phoneDetectBtn = new JButton("Detectar");
         phoneDetectBtn.addActionListener(e -> detectPhones());
+        phoneSelectAllBtn = new JButton("Seleccionar todos");
+        phoneSelectAllBtn.addActionListener(e -> { for (JCheckBox c : phoneChecks) if (c.isEnabled()) c.setSelected(true); });
+        detectBtns.add(phoneDetectBtn); detectBtns.add(phoneSelectAllBtn);
         g.gridx = 2; g.weightx = 0;
-        p.add(phoneDetectBtn, g);
+        p.add(detectBtns, g);
 
         g.gridx = 0; g.gridy = 1;
         p.add(new JLabel("Carpeta destino:"), g);
@@ -196,8 +207,7 @@ public class YouTubeDownloaderGUI extends JFrame {
             try {
                 List<AdbService.Device> devs = adb.listDevices();
                 SwingUtilities.invokeLater(() -> {
-                    phoneCombo.removeAllItems();
-                    for (AdbService.Device d : devs) phoneCombo.addItem(d);
+                    showPhones(devs);
                 });
                 if (devs.isEmpty()) log("📱 " + AdbService.HELP_NO_DEVICES);
                 for (AdbService.Device d : devs) log("📱 " + d);
@@ -207,6 +217,17 @@ public class YouTubeDownloaderGUI extends JFrame {
                 SwingUtilities.invokeLater(() -> phoneDetectBtn.setEnabled(true));
             }
         }, "adb-detect").start();
+    }
+
+    private void showPhones(List<AdbService.Device> devs) {
+        phoneListPanel.removeAll(); phoneChecks.clear(); phoneDevices.clear();
+        if (devs.isEmpty()) phoneListPanel.add(new JLabel("(ningún teléfono detectado)"));
+        for (AdbService.Device d : devs) {
+            JCheckBox cb = new JCheckBox(d.toString(), d.selectable());
+            cb.setEnabled(d.selectable());
+            phoneChecks.add(cb); phoneDevices.add(d); phoneListPanel.add(cb);
+        }
+        phoneListPanel.revalidate(); phoneListPanel.repaint();
     }
 
     private void collectMedia(File dir, List<File> out) {
@@ -219,28 +240,32 @@ public class YouTubeDownloaderGUI extends JFrame {
     }
 
     private void sendToPhone() {
-        AdbService.Device sel = (AdbService.Device) phoneCombo.getSelectedItem();
-        if (sel == null) { log("📱 Pulsa 'Detectar' primero. " + AdbService.HELP_NO_DEVICES); return; }
-        if (sel.state != AdbService.State.DEVICE) { log("📱 " + sel); return; }
+        if (phoneDevices.isEmpty()) { log("📱 Pulsa 'Detectar' primero. " + AdbService.HELP_NO_DEVICES); return; }
+        final List<AdbService.Device> selected = new ArrayList<>();
+        for (int i = 0; i < phoneDevices.size(); i++)
+            if (phoneChecks.get(i).isSelected() && phoneDevices.get(i).selectable()) selected.add(phoneDevices.get(i));
+        if (selected.isEmpty()) { log("📱 Marca al menos un teléfono listo (los no autorizados o sin conexión no se pueden elegir)."); return; }
         final List<File> files = new ArrayList<>();
         if (srcFilesRadio.isSelected()) files.addAll(phoneChosenFiles);
         else collectMedia(new File(outputDirField.getText().trim()), files);
         if (files.isEmpty()) { log("📱 No hay archivos de audio/video para enviar."); return; }
         final String folder = AdbService.sanitizeFolderName(phoneFolderField.getText());
         phoneFolderField.setText(folder);
-        final List<String> serials = List.of(sel.serial);
-        phoneSendBtn.setEnabled(false); phoneDetectBtn.setEnabled(false);
+        phoneSendBtn.setEnabled(false); phoneDetectBtn.setEnabled(false); phoneSelectAllBtn.setEnabled(false);
         progressBar.setIndeterminate(false); progressBar.setValue(0); progressBar.setString("0%");
         new Thread(() -> {
             try {
-                log("📱 Enviando " + files.size() + " archivo(s) a /sdcard/Music/" + folder);
-                int ok = adb.push(serials, folder, files, this::log, pct -> SwingUtilities.invokeLater(() -> {
+                log("📱 Enviando " + files.size() + " archivo(s) a " + selected.size() + " teléfono(s), carpeta /sdcard/Music/" + folder);
+                List<AdbService.DeviceResult> res = adb.pushAll(selected, folder, files, this::log, pct -> SwingUtilities.invokeLater(() -> {
                     progressBar.setValue(pct); progressBar.setString(pct + "%"); }), () -> false);
-                log("✅ Enviados " + ok + " de " + files.size() + " a /sdcard/Music/" + folder);
+                log("📋 Resumen del envío:");
+                int okCount = 0;
+                for (AdbService.DeviceResult r : res) { if (r.ok()) okCount++; log((r.ok() ? "✅ " : "❌ ") + r); }
+                log((okCount == res.size() ? "✅ " : "⚠️ ") + okCount + " de " + res.size() + " teléfono(s) completados en /sdcard/Music/" + folder);
             } catch (Exception ex) {
                 log("❌ " + ex.getMessage());
             } finally {
-                SwingUtilities.invokeLater(() -> { phoneSendBtn.setEnabled(true); phoneDetectBtn.setEnabled(true); });
+                SwingUtilities.invokeLater(() -> { phoneSendBtn.setEnabled(true); phoneDetectBtn.setEnabled(true); phoneSelectAllBtn.setEnabled(true); });
             }
         }, "adb-send").start();
     }
