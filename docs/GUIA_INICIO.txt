@@ -56,9 +56,17 @@ YOUTUBE DOWNLOADER - GUIA DE INICIO RAPIDO
    (Samsung USB Driver, Xiaomi USB Driver / Mi PC Suite). Windows 10/11 suele bastar para otros equipos.
    adb.exe forma parte de Android SDK Platform-Tools de Google (licencia Apache-2.0); viene en tools\.
    No hay envio automatico al terminar las descargas: usa el boton manual.
-6. ACTUALIZAR yt-dlp
+6. ETIQUETAS ID3 EN LOS MP3
+   - La casilla "Etiquetar MP3 con ID3 (titulo, artista, album, caratula)" viene activada.
+     Escribe en cada MP3: titulo, artista (si el video no lo trae, el canal sin " - Topic";
+     si el titulo es "Artista - Titulo" se separa), album = nombre de la playlist,
+     pista = numero en la playlist, fecha y la miniatura como caratula.
+   - Si la caratula no se puede incrustar, se reintenta sin caratula (la descarga no falla).
+   - Desmarcala si no quieres etiquetas. En consola: --no-id3.
+   - El nombre de los archivos no cambia.
+7. ACTUALIZAR yt-dlp
    - Si las descargas fallan, actualiza yt-dlp: abre una consola en la carpeta tools\ y ejecuta
        yt-dlp.exe -U
 
-7. SEGURIDAD
+8. SEGURIDAD
    - No compartas google_credentials.json ni la carpeta tokens\.

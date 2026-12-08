@@ -12,7 +12,7 @@ public class YouTubeDownloaderGUI extends JFrame {
 
     private JTextField urlField;
     private JComboBox<String> formatCombo, qualityCombo, modeCombo;
-    private JCheckBox lyricsCheckBox, subfolderCheckBox;
+    private JCheckBox lyricsCheckBox, subfolderCheckBox, id3CheckBox;
     private JTextField outputDirField;
     private JButton downloadBtn, browseBtn, cancelBtn;
     private JLabel qualityLabel;
@@ -318,7 +318,12 @@ public class YouTubeDownloaderGUI extends JFrame {
         subfolderCheckBox = new JCheckBox("Crear subcarpeta por playlist/video");
         top.add(subfolderCheckBox, g);
 
-        g.gridx=0; g.gridy=6; g.gridwidth=1;
+        g.gridy=6;
+        id3CheckBox = new JCheckBox("Etiquetar MP3 con ID3 (título, artista, álbum, carátula)");
+        id3CheckBox.setSelected(true);
+        top.add(id3CheckBox, g);
+
+        g.gridx=0; g.gridy=7; g.gridwidth=1;
         top.add(new JLabel("Carpeta destino:"), g);
         g.gridx=1; g.weightx=1;
         outputDirField = new JTextField(getDefaultOutput());
@@ -806,7 +811,7 @@ public class YouTubeDownloaderGUI extends JFrame {
                     boolean asAudio = lyrics && DownloadEngine.isLyricsTitle(v[1]);
                     DownloadEngine.Format fmt = asAudio ? DownloadEngine.Format.MP3 : getFormat();
                     log("\n[" + (i+1) + "/" + dl.size() + "] " + (asAudio?"🎤":"📺") + " " + v[1]);
-                    List<String> cmd = engine.buildCommand(yt, ff, v[0], outDir, fmt, getQuality(), true, subfolderCheckBox.isSelected());
+                    List<String> cmd = engine.buildCommand(yt, ff, v[0], outDir, fmt, getQuality(), true, subfolderCheckBox.isSelected(), id3CheckBox.isSelected());
                     if (engine.runProcess(cmd) != 0) err++;
                 }
                 final int fe = err, ft = dl.size();
@@ -874,7 +879,7 @@ public class YouTubeDownloaderGUI extends JFrame {
                 if (lyrics) {
                     downloadWithLyrics(yt, ff, url, outDir);
                 } else {
-                    List<String> cmd = engine.buildCommand(yt, ff, url, outDir, getFormat(), getQuality(), !isPlaylist, subfolderCheckBox.isSelected());
+                    List<String> cmd = engine.buildCommand(yt, ff, url, outDir, getFormat(), getQuality(), !isPlaylist, subfolderCheckBox.isSelected(), id3CheckBox.isSelected());
                     int code = engine.runProcess(cmd);
                     SwingUtilities.invokeLater(() -> {
                         progressBar.setIndeterminate(false);
@@ -902,7 +907,7 @@ public class YouTubeDownloaderGUI extends JFrame {
             final int n = i + 1, t = vids.size();
             log("\n["+n+"/"+t+"] "+(isL?"🎤":"📺")+" "+vids.get(i)[1]);
             SwingUtilities.invokeLater(() -> { progressBar.setIndeterminate(false); progressBar.setValue(n*100/t); progressBar.setString(n+"/"+t); });
-            List<String> cmd = engine.buildCommand(yt, ff, vids.get(i)[0], out, fmt, getQuality(), true, subfolderCheckBox.isSelected());
+            List<String> cmd = engine.buildCommand(yt, ff, vids.get(i)[0], out, fmt, getQuality(), true, subfolderCheckBox.isSelected(), id3CheckBox.isSelected());
             if (engine.runProcess(cmd) != 0) err++;
         }
         final int fe = err;
@@ -940,7 +945,7 @@ public class YouTubeDownloaderGUI extends JFrame {
         SwingUtilities.invokeLater(() -> {
             downloadBtn.setEnabled(on); urlField.setEnabled(on); formatCombo.setEnabled(on);
             modeCombo.setEnabled(on); qualityCombo.setEnabled(on); lyricsCheckBox.setEnabled(on);
-            subfolderCheckBox.setEnabled(on); outputDirField.setEnabled(on); browseBtn.setEnabled(on);
+            subfolderCheckBox.setEnabled(on); id3CheckBox.setEnabled(on); outputDirField.setEnabled(on); browseBtn.setEnabled(on);
             cancelBtn.setEnabled(!on);
             fetchHistoryBtn.setEnabled(on); // always enabled, history uses browser cookies
             downloadHistoryBtn.setEnabled(on && !historyVideos.isEmpty());

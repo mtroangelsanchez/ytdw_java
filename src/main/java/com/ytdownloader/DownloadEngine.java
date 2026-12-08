@@ -89,7 +89,7 @@ public class DownloadEngine {
     // --- Command building ---
 
     public List<String> buildCommand(String ytDlpPath, String ffmpegPath, String url,
-            File outputDir, Format format, String quality, boolean singleVideo, boolean subfolder) {
+            File outputDir, Format format, String quality, boolean singleVideo, boolean subfolder, boolean id3) {
         List<String> cmd = new ArrayList<>();
         cmd.add(ytDlpPath);
         cmd.add(singleVideo ? "--no-playlist" : "--yes-playlist");
@@ -118,6 +118,7 @@ public class DownloadEngine {
                 cmd.add("-f"); cmd.add("bestaudio/best");
                 cmd.add("-x"); cmd.add("--audio-format"); cmd.add("mp3");
                 cmd.add("--audio-quality"); cmd.add("0");
+                if (id3) addId3Options(cmd);
                 break;
             case MP4:
                 cmd.add("-f"); cmd.add("bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best");
@@ -133,20 +134,64 @@ public class DownloadEngine {
         return cmd;
     }
 
+    /**
+     * ID3 tags for MP3 (yt-dlp + ffmpeg/mutagen). Rules run at post_process so the
+     * file name (output template) is not affected.
+     */
+    private static void addId3Options(List<String> cmd) {
+        String w = "post_process:";
+        cmd.add("--embed-metadata");
+        cmd.add("--embed-thumbnail");
+        cmd.add("--convert-thumbnails"); cmd.add("jpg");
+        // artist: video artist, else uploader/channel
+        cmd.add("--parse-metadata"); cmd.add(w + "%(artist,uploader,channel)s:%(meta_artist)s");
+        // "Artista - Título" in the video title -> artist / title
+        cmd.add("--parse-metadata"); cmd.add(w + "title:(?P<meta_artist>.+?) - (?P<meta_title>.+)");
+        // album: playlist title (or the video's own album); track: playlist index
+        cmd.add("--parse-metadata"); cmd.add(w + "%(playlist_title,album|)s:%(meta_album)s");
+        cmd.add("--parse-metadata"); cmd.add(w + "%(playlist_index|)s:%(meta_track)s");
+        // "Artista - Topic" (auto-generated YouTube Music channels) -> "Artista"
+        cmd.add("--replace-in-metadata"); cmd.add(w + "meta_artist"); cmd.add(" - Topic$"); cmd.add("");
+    }
+
     // --- Process execution ---
 
+    /**
+     * Runs yt-dlp. If the run fails while embedding/converting the cover art,
+     * retries once without the cover so the download still succeeds.
+     */
     public int runProcess(List<String> command) throws Exception {
+        int code = runOnce(command);
+        if (code != 0 && !cancelled && command.contains("--embed-thumbnail") && thumbnailFailed) {
+            log("⚠️ No se pudo incrustar la carátula; reintentando sin carátula...");
+            List<String> retry = new ArrayList<>(command);
+            retry.remove("--embed-thumbnail");
+            int i = retry.indexOf("--convert-thumbnails");
+            if (i >= 0) { retry.remove(i + 1); retry.remove(i); }
+            code = runOnce(retry);
+        }
+        return code;
+    }
+
+    private volatile boolean thumbnailFailed;
+
+    private int runOnce(List<String> command) throws Exception {
         cancelled = false;
+        thumbnailFailed = false;
         log("▶ " + String.join(" ", command));
 
         ProcessBuilder pb = new ProcessBuilder(command);
         pb.redirectErrorStream(false);
         currentProcess = pb.start();
+        final String[] lastStage = {""};
 
-        // Drain stderr
+        // Drain stderr (note errors that mention the thumbnail)
         Thread drainer = new Thread(() -> {
-            try { InputStream e = currentProcess.getErrorStream(); byte[] b = new byte[4096];
-                while (e.read(b) != -1) {} } catch (IOException ex) {}
+            try { BufferedReader e = new BufferedReader(new InputStreamReader(currentProcess.getErrorStream(), "UTF-8"));
+                String l;
+                while ((l = e.readLine()) != null) {
+                    if (l.contains("ERROR") && l.toLowerCase().contains("thumbnail")) thumbnailFailed = true;
+                } } catch (IOException ex) {}
         });
         drainer.setDaemon(true);
         drainer.start();
@@ -164,12 +209,18 @@ public class DownloadEngine {
                 if (line.contains("[ExtractAudio]") || line.contains("[Merger]")) {
                     status("Convirtiendo...");
                 }
+                if (line.startsWith("[")) lastStage[0] = line;
                 log(line);
             } else { buf.append((char) ch); }
         }
         if (buf.length() > 0) log(buf.toString());
 
-        return currentProcess.waitFor();
+        int code = currentProcess.waitFor();
+        drainer.join(2000);
+        // failed right after starting the cover-art step
+        if (code != 0 && (lastStage[0].startsWith("[EmbedThumbnail]")
+                || lastStage[0].startsWith("[ThumbnailsConvertor]"))) thumbnailFailed = true;
+        return code;
     }
 
     public static boolean isLyricsTitle(String title) {

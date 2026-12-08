@@ -74,10 +74,10 @@ public class CLIRunner {
 
         try {
             if (detectLyrics && args.playlist) {
-                downloadWithLyrics(ytDlp, ffmpeg, args.url, outputDir, args.quality, args.subfolder);
+                downloadWithLyrics(ytDlp, ffmpeg, args.url, outputDir, args.quality, args.subfolder, args);
             } else {
                 List<String> cmd = engine.buildCommand(ytDlp, ffmpeg, args.url, outputDir,
-                        format, args.quality, !args.playlist, args.subfolder);
+                        format, args.quality, !args.playlist, args.subfolder, !args.noId3);
                 int exitCode = engine.runProcess(cmd);
                 System.out.println(exitCode == 0 ? "\n✅ Completado" : "\n❌ Error: " + exitCode);
             }
@@ -87,7 +87,7 @@ public class CLIRunner {
     }
 
     private void downloadWithLyrics(String ytDlp, String ffmpeg, String url,
-            File outputDir, String quality, boolean subfolder) throws Exception {
+            File outputDir, String quality, boolean subfolder, Main args) throws Exception {
         System.out.println("🔍 Escaneando playlist...");
         List<String[]> videos = engine.getPlaylistInfo(ytDlp, url);
         if (videos.isEmpty()) { System.err.println("❌ No se encontraron videos."); return; }
@@ -104,7 +104,7 @@ public class CLIRunner {
             DownloadEngine.Format fmt = isLyrics ? DownloadEngine.Format.MP3 : DownloadEngine.Format.ORIGINAL;
             System.out.println("\n[" + (i + 1) + "/" + videos.size() + "] "
                     + (isLyrics ? "🎤 MP3" : "📺") + " → " + video[1]);
-            List<String> cmd = engine.buildCommand(ytDlp, ffmpeg, video[0], outputDir, fmt, quality, true, subfolder);
+            List<String> cmd = engine.buildCommand(ytDlp, ffmpeg, video[0], outputDir, fmt, quality, true, subfolder, !args.noId3);
             if (engine.runProcess(cmd) != 0) errors++;
         }
         System.out.println("\n✅ " + videos.size() + " videos, " + errors + " errores");
@@ -131,7 +131,7 @@ public class CLIRunner {
                 String[] v = videos.get(i);
                 System.out.println("\n[" + (i + 1) + "/" + videos.size() + "] " + v[1]);
                 List<String> cmd = engine.buildCommand(ytDlp, ffmpeg, v[0], outputDir,
-                        format, args.quality, true, args.subfolder);
+                        format, args.quality, true, args.subfolder, !args.noId3);
                 if (engine.runProcess(cmd) != 0) errors++;
             }
             System.out.println("\n✅ " + videos.size() + " videos, " + errors + " errores");

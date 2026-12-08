@@ -34,6 +34,9 @@ public class Main implements Runnable {
     @Option(names = {"--lyrics"}, description = "Auto-detectar lyrics como MP3")
     boolean detectLyrics = false;
 
+    @Option(names = {"--no-id3"}, description = "No escribir etiquetas ID3 (título, artista, álbum, carátula) en los MP3")
+    boolean noId3 = false;
+
     @Option(names = {"--login"}, description = "Iniciar sesión con Google")
     boolean login = false;
 
