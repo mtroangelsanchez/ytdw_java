@@ -76,17 +76,15 @@ public class YouTubeDownloaderGUI extends JFrame {
         main.setBorder(new EmptyBorder(10, 10, 10, 10));
 
         JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("📥 Descargar URL", buildDownloadTab());
-        tabs.addTab("👤 Cuenta Google", buildGoogleTab());
-        tabs.addTab("📱 Enviar al teléfono", buildPhoneTab());
+        tabs.addTab("Descargar URL", buildDownloadTab());
+        tabs.addTab("Cuenta Google", buildGoogleTab());
+        tabs.addTab("Enviar al teléfono", buildPhoneTab());
         main.add(tabs, BorderLayout.CENTER);
 
         JPanel bottom = new JPanel(new BorderLayout(5, 5));
         logArea = new JTextArea(10, 0);
         logArea.setEditable(false);
         logArea.setFont(new Font("Consolas", Font.PLAIN, 12));
-        logArea.setBackground(new Color(30, 30, 30));
-        logArea.setForeground(new Color(200, 200, 200));
         JScrollPane scroll = new JScrollPane(logArea);
         scroll.setBorder(BorderFactory.createTitledBorder("Log"));
         bottom.add(scroll, BorderLayout.CENTER);
@@ -103,6 +101,8 @@ public class YouTubeDownloaderGUI extends JFrame {
 
         main.add(bottom, BorderLayout.SOUTH);
         setContentPane(main);
+        setIconImages(Theme.appIcons());
+        decorate(tabs);
 
         // Restore session after all UI is built
         if (authService.hasStoredTokens()) {
@@ -110,6 +110,32 @@ public class YouTubeDownloaderGUI extends JFrame {
         }
     }
 
+    /** Iconos SVG en botones y pestañas (los textos ya no llevan emojis). */
+    private void decorate(JTabbedPane tabs) {
+        tabs.setIconAt(0, Theme.icon("download"));
+        tabs.setIconAt(1, Theme.icon("login"));
+        tabs.setIconAt(2, Theme.icon("phone"));
+        downloadBtn.setIcon(Theme.icon("download"));
+        cancelBtn.setIcon(Theme.icon("stop"));
+        browseBtn.setIcon(Theme.icon("folder"));
+        browseBtn.setText("");
+        loginBtn.setIcon(Theme.icon("login"));
+        logoutBtn.setIcon(Theme.icon("logout"));
+        loadPlaylistsBtn.setIcon(Theme.icon("list"));
+        fetchHistoryBtn.setIcon(Theme.icon("search"));
+        selectAllBtn.setIcon(Theme.icon("check"));
+        downloadHistoryBtn.setIcon(Theme.icon("download"));
+        uploadDriveBtn.setIcon(Theme.icon("cloud"));
+        phoneDetectBtn.setIcon(Theme.icon("refresh"));
+        phoneSelectAllBtn.setIcon(Theme.icon("check"));
+        phoneChooseBtn.setIcon(Theme.icon("folder"));
+        phoneSendBtn.setIcon(Theme.icon("send"));
+        downloadBtn.setToolTipText("Iniciar la descarga");
+        cancelBtn.setToolTipText("Cancelar la descarga en curso");
+        browseBtn.setToolTipText("Elegir carpeta de destino");
+        phoneDetectBtn.setToolTipText("Buscar teléfonos Android conectados por USB");
+        phoneSendBtn.setToolTipText("Enviar los archivos a los teléfonos seleccionados");
+    }
     // ================= Enviar al telefono (ADB) =================
     private final AdbService adb = new AdbService();
     private JPanel phoneListPanel;
@@ -178,7 +204,7 @@ public class YouTubeDownloaderGUI extends JFrame {
         g.gridy = 3;
         p.add(filesRow, g);
 
-        phoneSendBtn = new JButton("📱 Enviar al teléfono");
+        phoneSendBtn = new JButton("Enviar al teléfono");
         phoneSendBtn.addActionListener(e -> sendToPhone());
         g.gridy = 4; g.fill = GridBagConstraints.NONE; g.anchor = GridBagConstraints.WEST;
         p.add(phoneSendBtn, g);
@@ -356,12 +382,12 @@ public class YouTubeDownloaderGUI extends JFrame {
         // --- Top: Login + Load playlists ---
         JPanel login = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 3));
         login.setBorder(BorderFactory.createTitledBorder("Cuenta Google"));
-        loginBtn = new JButton("🔑 Iniciar Sesión");
+        loginBtn = new JButton("Iniciar Sesión");
         loginBtn.addActionListener(e -> doLogin());
         logoutBtn = new JButton("Cerrar Sesión");
         logoutBtn.setEnabled(false);
         logoutBtn.addActionListener(e -> doLogout());
-        loadPlaylistsBtn = new JButton("📋 Cargar Playlists");
+        loadPlaylistsBtn = new JButton("Cargar Playlists");
         loadPlaylistsBtn.setEnabled(false);
         loadPlaylistsBtn.addActionListener(e -> loadPlaylists());
         login.add(loginBtn); login.add(logoutBtn);
@@ -381,7 +407,7 @@ public class YouTubeDownloaderGUI extends JFrame {
         srcPanel.setBorder(BorderFactory.createTitledBorder("Fuente de Videos"));
         srcPanel.add(new JLabel("Fuente:"));
         historySourceCombo = new JComboBox<>(new String[]{
-            "🕐 Historial de reproducción",
+            "Historial de reproducción",
             "⭐ Videos que me gustan",
             "📺 Actividad reciente"
         });
@@ -396,7 +422,7 @@ public class YouTubeDownloaderGUI extends JFrame {
         browserCombo.setSelectedItem(detectDefaultBrowser());
         browserCombo.setToolTipText("Navegador del que yt-dlp leerá las cookies (se detectan los instalados)");
         srcPanel.add(browserCombo);
-        fetchHistoryBtn = new JButton("🔍 Obtener Videos");
+        fetchHistoryBtn = new JButton("Obtener Videos");
         fetchHistoryBtn.setEnabled(true); // history works without login via cookies
         fetchHistoryBtn.addActionListener(e -> fetchHistory());
         srcPanel.add(fetchHistoryBtn);
@@ -413,7 +439,7 @@ public class YouTubeDownloaderGUI extends JFrame {
 
         // Action buttons
         JPanel acts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 5));
-        selectAllBtn = new JButton("✅ Seleccionar Todos");
+        selectAllBtn = new JButton("Seleccionar Todos");
         selectAllBtn.addActionListener(e -> {
             if (historyListModel.size() > 0)
                 historyList.setSelectionInterval(0, historyListModel.size() - 1);
@@ -425,12 +451,12 @@ public class YouTubeDownloaderGUI extends JFrame {
         acts.add(autoDownloadCheckBox);
 
         acts.add(Box.createHorizontalStrut(20));
-        downloadHistoryBtn = new JButton("📥 Descargar Seleccionados");
+        downloadHistoryBtn = new JButton("Descargar Seleccionados");
         downloadHistoryBtn.setEnabled(false);
         downloadHistoryBtn.addActionListener(e -> downloadHistory());
         acts.add(downloadHistoryBtn);
 
-        uploadDriveBtn = new JButton("☁️ Subir a Drive");
+        uploadDriveBtn = new JButton("Subir a Drive");
         uploadDriveBtn.setEnabled(authService.isLoggedIn());
         uploadDriveBtn.addActionListener(e -> uploadDrive());
         acts.add(uploadDriveBtn);
@@ -500,7 +526,7 @@ public class YouTubeDownloaderGUI extends JFrame {
     }
 
     private void onLoginSuccess() {
-        loginBtn.setText("✅ Sesión activa"); loginBtn.setEnabled(false);
+        loginBtn.setText("Sesión activa"); loginBtn.setEnabled(false);
         logoutBtn.setEnabled(true); fetchHistoryBtn.setEnabled(true);
         uploadDriveBtn.setEnabled(true); loadPlaylistsBtn.setEnabled(true);
         historyService = new YouTubeHistoryService(authService);
@@ -509,13 +535,13 @@ public class YouTubeDownloaderGUI extends JFrame {
 
     private void doLogout() {
         authService.logout();
-        loginBtn.setText("🔑 Iniciar Sesión"); loginBtn.setEnabled(true);
+        loginBtn.setText("Iniciar Sesión"); loginBtn.setEnabled(true);
         logoutBtn.setEnabled(false); fetchHistoryBtn.setEnabled(false);
         downloadHistoryBtn.setEnabled(false); uploadDriveBtn.setEnabled(false);
         loadPlaylistsBtn.setEnabled(false);
         historyListModel.clear(); historyVideos.clear(); userPlaylists.clear();
         historySourceCombo.removeAllItems();
-        historySourceCombo.addItem("🕐 Historial de reproducción");
+        historySourceCombo.addItem("Historial de reproducción");
         historySourceCombo.addItem("⭐ Videos que me gustan");
         historySourceCombo.addItem("📺 Actividad reciente");
         historyService = null; driveService = null;
@@ -531,7 +557,7 @@ public class YouTubeDownloaderGUI extends JFrame {
                 userPlaylists = historyService.getUserPlaylists();
                 SwingUtilities.invokeLater(() -> {
                     historySourceCombo.removeAllItems();
-                    historySourceCombo.addItem("🕐 Historial de reproducción");
+                    historySourceCombo.addItem("Historial de reproducción");
                     historySourceCombo.addItem("⭐ Videos que me gustan");
                     historySourceCombo.addItem("📺 Actividad reciente");
                     for (YouTubeHistoryService.PlaylistInfo pl : userPlaylists) {

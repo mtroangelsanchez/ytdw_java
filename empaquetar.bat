@@ -29,7 +29,8 @@ echo [2/6] Detectando modulos con jdeps...
 set MODS=
 for /f "delims=" %%m in ('jdeps --multi-release 21 --ignore-missing-deps --print-module-deps target\youtube-downloader-%VER%.jar') do set MODS=%%m
 REM modulos extra: TLS/curvas EC, logging, xml
-set MODS=%MODS%,java.logging,java.xml,java.management,jdk.crypto.ec
+REM java.desktop + jdk.unsupported: tema FlatLaf (Darcula) e iconos SVG
+set MODS=%MODS%,java.desktop,java.logging,java.xml,java.management,jdk.crypto.ec,jdk.unsupported
 echo     %MODS%
 
 echo [3/6] Creando runtime reducido con jlink...
@@ -45,7 +46,7 @@ if exist %OUT%\%APP% rmdir /s /q %OUT%\%APP%
 if not exist %OUT% mkdir %OUT%
 jpackage --type app-image --name %APP% --app-version %VER% --input build\input ^
   --main-jar youtube-downloader-%VER%.jar --main-class com.ytdownloader.Main ^
-  --runtime-image build\runtime --dest %OUT% ^
+  --runtime-image build\runtime --dest %OUT% --icon packaging\app.ico ^
   --java-options "-Dytdownloader.home=$APPDIR\.." --java-options "-Dfile.encoding=UTF-8"
 if errorlevel 1 ( echo ERROR: jpackage fallo. & exit /b 1 )
 

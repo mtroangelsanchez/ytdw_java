@@ -70,9 +70,7 @@ public class Main implements Runnable {
 
     private static void launchGUI() {
         SwingUtilities.invokeLater(() -> {
-            try {
-                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-            } catch (Exception e) { /* fallback */ }
+            Theme.install();
             new YouTubeDownloaderGUI().setVisible(true);
         });
     }

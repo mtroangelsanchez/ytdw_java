@@ -17,6 +17,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <google.api.version>2.7.2</google.api.version>
         <google.oauth.version>1.39.0</google.oauth.version>
+        <flatlaf.version>3.6</flatlaf.version>
     </properties>
 
     <dependencies>
@@ -58,6 +59,23 @@
             <groupId>com.google.http-client</groupId>
             <artifactId>google-http-client-jackson2</artifactId>
             <version>1.45.3</version>
+        </dependency>
+
+        <!-- Look and feel oscuro (Darcula) + iconos SVG -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>${flatlaf.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf-intellij-themes</artifactId>
+            <version>${flatlaf.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf-extras</artifactId>
+            <version>${flatlaf.version}</version>
         </dependency>
 
         <!-- CLI argument parsing -->
