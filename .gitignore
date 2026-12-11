@@ -7,3 +7,5 @@ dependency-reduced-pom.xml
 dist/
 build/
 dist2/
+tools/
+dist*/
