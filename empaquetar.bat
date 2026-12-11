@@ -8,8 +8,8 @@ REM ============================================================
 cd /d "%~dp0"
 set APP=YouTubeDownloader
 set VER=2.0.0
-REM Carpeta de salida (por defecto dist2; o pasa otra como primer parametro)
-set OUT=dist2
+REM Carpeta de salida (por defecto dist; o pasa otra como primer parametro)
+set OUT=dist
 if not [%~1]==[] set OUT=%~1
 
 REM --- JDK 21 (ruta indicada; si no existe, la instalada en esta PC)
