@@ -92,13 +92,21 @@ public class AdbService {
         return r;
     }
 
-    /** Interpreta la salida de `adb devices -l`. */
+    static final String DEVICES_HEADER = "List of devices attached";
+
+    /**
+     * Interpreta la salida de `adb devices -l`. Solo se leen las lineas posteriores a la cabecera
+     * "List of devices attached"; asi el aviso del demonio ("* daemon not running...") y los errores
+     * de adb nunca se confunden con telefonos.
+     */
     public static List<Device> parseDevices(String output) {
         List<Device> list = new ArrayList<>();
         if (output == null) return list;
+        boolean afterHeader = false;
         for (String line : output.split("\\r?\\n")) {
             line = line.trim();
-            if (line.isEmpty() || line.startsWith("List of devices") || line.startsWith("*")) continue;
+            if (line.startsWith(DEVICES_HEADER)) { afterHeader = true; continue; }
+            if (!afterHeader || line.isEmpty() || line.startsWith("*")) continue;
             String[] p = line.split("\\s+");
             if (p.length < 2 || !p[0].matches("[A-Za-z0-9._:\\-]+")) continue;
             State st;
@@ -110,11 +118,12 @@ public class AdbService {
             }
             String model = null;
             for (int k = 2; k < p.length; k++) if (p[k].startsWith("model:") && p[k].length() > 6) model = p[k].substring(6).replace('_', ' ');
-            list.add(new Device(p[0], st, p[1], model));
+            // texto de estado (p.ej. "no permissions (...)"): todo lo que sigue al serial salvo los pares usb:/product:/model:/device:/transport_id:
+            String rest = line.substring(p[0].length()).trim().replaceAll("\\s+(usb|product|model|device|transport_id):\\S*", "").trim();
+            list.add(new Device(p[0], st, st == State.OTHER ? rest : p[1], model));
         }
         return list;
     }
-
     // ---------- ejecucion ----------
 
     private static class Result { int code; String out; }
@@ -143,9 +152,32 @@ public class AdbService {
 
     public String version() throws Exception { return run(List.of("version"), 15, null).out.trim(); }
 
-    public List<Device> listDevices() throws Exception {
+    public List<Device> listDevices() throws Exception { return listDevices(null); }
+
+    /**
+     * Ejecuta `adb devices -l`. Si la salida no trae la cabecera de dispositivos (servidor de otra version,
+     * demonio bloqueado, puerto 5037 ocupado) hace `adb kill-server` y reintenta una vez.
+     * Si sigue fallando lanza IOException con el texto original de adb. La salida cruda se escribe en el log.
+     */
+    public List<Device> listDevices(Consumer<String> log) throws Exception {
         if (!isAvailable()) throw new IOException("No se encontro adb.exe (tools\\adb.exe ni en el PATH).");
-        return parseDevices(run(List.of("devices", "-l"), 30, null).out);
+        String out;
+        try { out = run(List.of("devices", "-l"), 20, null).out; }
+        catch (IOException ex) {
+            throw new IOException("adb no responde (timeout). Probablemente otro programa usa el puerto 5037 o hay un adb bloqueado: "
+                + "cierra Android Studio/otras herramientas de telefonos, ejecuta 'adb kill-server' y reintenta.");
+        }
+        if (log != null) log.accept("adb devices -l:\n" + out.trim());
+        if (!out.contains(DEVICES_HEADER)) {
+            if (log != null) log.accept("adb no devolvio la lista de dispositivos; reiniciando el servidor adb (kill-server) y reintentando...");
+            try { run(List.of("kill-server"), 15, null); } catch (Exception ignored) { }
+            out = run(List.of("devices", "-l"), 30, null).out;
+            if (log != null) log.accept("adb devices -l (reintento):\n" + out.trim());
+            if (!out.contains(DEVICES_HEADER))
+                throw new IOException("adb fallo: " + (out.trim().isEmpty() ? "(sin salida)" : out.trim())
+                    + "\nCierra Android Studio u otras herramientas que usen adb (puerto 5037) y reintenta.");
+        }
+        return parseDevices(out);
     }
     /** Resultado del envio a un telefono. */
     public static class DeviceResult {

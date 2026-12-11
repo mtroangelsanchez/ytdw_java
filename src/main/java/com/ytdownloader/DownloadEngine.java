@@ -107,10 +107,10 @@ public class DownloadEngine {
         if (subfolder) {
             tmpl = outputDir.getAbsolutePath() + File.separator + typeFolder + File.separator
                     + "%(playlist_title,title)s" + File.separator
-                    + "%(playlist_index|)s%(playlist_index& - |)s%(title)s.%(ext)s";
+                    + "%(playlist_index&{:02d} - |)s%(title)s.%(ext)s";
         } else {
             tmpl = outputDir.getAbsolutePath() + File.separator + typeFolder + File.separator
-                    + "%(playlist_index|)s%(playlist_index& - |)s%(title)s.%(ext)s";
+                    + "%(playlist_index&{:02d} - |)s%(title)s.%(ext)s";
         }
 
         switch (format) {

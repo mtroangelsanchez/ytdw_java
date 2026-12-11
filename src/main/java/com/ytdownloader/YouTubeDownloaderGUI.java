@@ -231,7 +231,7 @@ public class YouTubeDownloaderGUI extends JFrame {
         phoneDetectBtn.setEnabled(false);
         new Thread(() -> {
             try {
-                List<AdbService.Device> devs = adb.listDevices();
+                List<AdbService.Device> devs = adb.listDevices(this::log);
                 SwingUtilities.invokeLater(() -> {
                     showPhones(devs);
                 });

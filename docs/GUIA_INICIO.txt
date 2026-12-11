@@ -70,3 +70,22 @@ YOUTUBE DOWNLOADER - GUIA DE INICIO RAPIDO
 
 8. SEGURIDAD
    - No compartas google_credentials.json ni la carpeta tokens\.
+9. SOLUCION DE PROBLEMAS DE ADB (telefono no detectado)
+   Pulsa Detectar y revisa el registro: ahi se muestra la salida original de adb.
+   a) Activa "Depuracion USB" (Ajustes > Opciones de desarrollador; para verlas toca 7 veces
+      "Numero de compilacion" en Acerca del telefono).
+   b) Usa un cable con datos (algunos cables solo cargan) y un puerto USB directo del PC.
+   c) En el telefono elige el modo USB "Transferencia de archivos" (MTP), no "Solo carga".
+   d) Desbloquea el telefono y acepta "Permitir depuracion USB" (marca "Permitir siempre").
+      Estado "unauthorized" = falta aceptar ese aviso. Estado "offline" = desconecta y reconecta.
+   e) Si no aparece nada: en una consola, dentro de tools\, ejecuta
+        adb.exe kill-server
+        adb.exe start-server
+        adb.exe devices -l
+   f) Instala el driver USB del fabricante (Samsung, Xiaomi, etc.) o el "Google USB Driver".
+   g) En el telefono: Opciones de desarrollador > "Revocar autorizaciones de depuracion USB",
+      desconecta el cable, vuelve a conectarlo y acepta el aviso de nuevo.
+   h) Cierra Android Studio, otras apps de telefonos (Samsung Smart Switch, Mi PC Suite, etc.) o
+      emuladores: usan su propio adb en el puerto 5037 y provocan "adb server version doesn't match".
+      La app reintenta una vez con kill-server, pero si otra herramienta reinicia su adb, cierrala.
+   i) Sin adb.exe en tools\ la app muestra "No se encontro adb.exe".
