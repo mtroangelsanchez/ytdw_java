@@ -35,8 +35,8 @@ public class AdbService {
     }
 
     public static final String HELP_NO_DEVICES =
-        "No se detecto ningun telefono. Activa 'Depuración USB' en Opciones de desarrollador, conecta el cable "
-        + "(modo Transferencia de archivos) y acepta el aviso 'Permitir depuración USB' en el telefono.";
+        "No se detecto ningun telefono. Conecta el cable, desbloquea el telefono y pon el modo USB en 'Transferencia de archivos' "
+        + "(modo MTP), o activa 'Depuración USB' en Opciones de desarrollador y acepta el aviso 'Permitir depuración USB'.";
 
     private final File adbFile;
 

@@ -52,6 +52,20 @@ YOUTUBE DOWNLOADER - GUIA DE INICIO RAPIDO
        (o "Seleccionar todos") y pulsa Enviar: se envia a todos los marcados con la misma carpeta. Los
        no autorizados o sin conexion aparecen deshabilitados. Si uno falla o se desconecta, los demas
        continuan y al final el registro muestra el resumen OK/FALLO por telefono.
+   MODO MTP (respaldo, sin depuracion USB):
+     - Si el telefono solo tiene el modo USB "Transferencia de archivos" y NO la depuracion USB, "Detectar"
+       lo muestra como "[MTP] <nombre>". Se usa el mismo mecanismo que el Explorador de Windows (Este equipo),
+       asi que no requiere drivers extra ni activar nada en Opciones de desarrollador.
+     - El telefono debe estar DESBLOQUEADO y en modo "Transferencia de archivos" (no "Solo carga").
+     - Los archivos van a Music/<carpeta> del almacenamiento interno (se crea si no existe). Si ya hay un
+       archivo con el mismo nombre se omite y queda anotado en el registro.
+     - Si el mismo telefono tambien tiene ADB, aparece solo como ADB (se prefiere ADB).
+     - Limitaciones: es mas lento que ADB; no hay progreso exacto por archivo (se confirma cada archivo al
+       terminar; el tiempo maximo de espera crece con el tamano); si se bloquea el telefono la copia puede
+       fallar; no hay indexado: el reproductor puede tardar en mostrar las canciones (abre la carpeta Music
+       en el telefono o reinicialo).
+     - Cuando preferir ADB: muchos archivos o archivos grandes, varios telefonos a la vez, o si quieres que
+       las canciones aparezcan de inmediato en el reproductor.
    Drivers: Samsung y Xiaomi (y algunas otras marcas) pueden requerir su driver USB OEM en Windows
    (Samsung USB Driver, Xiaomi USB Driver / Mi PC Suite). Windows 10/11 suele bastar para otros equipos.
    adb.exe forma parte de Android SDK Platform-Tools de Google (licencia Apache-2.0); viene en tools\.

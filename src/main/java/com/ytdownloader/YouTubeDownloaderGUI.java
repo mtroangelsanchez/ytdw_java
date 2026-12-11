@@ -140,7 +140,10 @@ public class YouTubeDownloaderGUI extends JFrame {
     private final AdbService adb = new AdbService();
     private JPanel phoneListPanel;
     private final List<JCheckBox> phoneChecks = new ArrayList<>();
-    private final List<AdbService.Device> phoneDevices = new ArrayList<>();
+    private final MtpService mtp = new MtpService();
+    /** AdbService.Device o MtpService.Device */
+    private final List<Object> phoneDevices = new ArrayList<>();
+    private static boolean phoneSelectable(Object d) { return !(d instanceof AdbService.Device) || ((AdbService.Device) d).selectable(); }
     private JButton phoneSelectAllBtn;
     private JTextField phoneFolderField;
     private JRadioButton srcDownloadsRadio, srcFilesRadio;
@@ -231,26 +234,32 @@ public class YouTubeDownloaderGUI extends JFrame {
         phoneDetectBtn.setEnabled(false);
         new Thread(() -> {
             try {
-                List<AdbService.Device> devs = adb.listDevices(this::log);
-                SwingUtilities.invokeLater(() -> {
-                    showPhones(devs);
-                });
+                List<AdbService.Device> adbDevs = new ArrayList<>();
+                try { adbDevs = adb.listDevices(this::log); }
+                catch (Exception ex) { log("❌ ADB: " + ex.getMessage()); }
+                List<MtpService.Device> mtpDevs = new ArrayList<>();
+                try {
+                    String[] raw = new String[1];
+                    mtpDevs = MtpService.withoutAdbDuplicates(mtp.listDevices(raw), adbDevs);
+                    if (raw[0] != null && !raw[0].isEmpty()) log("MTP (Este equipo):\n" + raw[0]);
+                } catch (Exception ex) { log("❌ MTP: " + ex.getMessage()); }
+                List<Object> devs = new ArrayList<>(adbDevs);
+                devs.addAll(mtpDevs);
+                SwingUtilities.invokeLater(() -> showPhones(devs));
                 if (devs.isEmpty()) log("📱 " + AdbService.HELP_NO_DEVICES);
-                for (AdbService.Device d : devs) log("📱 " + d);
-            } catch (Exception ex) {
-                log("❌ " + ex.getMessage());
+                for (Object d : devs) log("📱 " + d);
             } finally {
                 SwingUtilities.invokeLater(() -> phoneDetectBtn.setEnabled(true));
             }
         }, "adb-detect").start();
     }
 
-    private void showPhones(List<AdbService.Device> devs) {
+    private void showPhones(List<Object> devs) {
         phoneListPanel.removeAll(); phoneChecks.clear(); phoneDevices.clear();
         if (devs.isEmpty()) phoneListPanel.add(new JLabel("(ningún teléfono detectado)"));
-        for (AdbService.Device d : devs) {
-            JCheckBox cb = new JCheckBox(d.toString(), d.selectable());
-            cb.setEnabled(d.selectable());
+        for (Object d : devs) {
+            JCheckBox cb = new JCheckBox(d.toString(), phoneSelectable(d));
+            cb.setEnabled(phoneSelectable(d));
             phoneChecks.add(cb); phoneDevices.add(d); phoneListPanel.add(cb);
         }
         phoneListPanel.revalidate(); phoneListPanel.repaint();
@@ -268,9 +277,14 @@ public class YouTubeDownloaderGUI extends JFrame {
     private void sendToPhone() {
         if (phoneDevices.isEmpty()) { log("📱 Pulsa 'Detectar' primero. " + AdbService.HELP_NO_DEVICES); return; }
         final List<AdbService.Device> selected = new ArrayList<>();
-        for (int i = 0; i < phoneDevices.size(); i++)
-            if (phoneChecks.get(i).isSelected() && phoneDevices.get(i).selectable()) selected.add(phoneDevices.get(i));
-        if (selected.isEmpty()) { log("📱 Marca al menos un teléfono listo (los no autorizados o sin conexión no se pueden elegir)."); return; }
+        final List<MtpService.Device> selectedMtp = new ArrayList<>();
+        for (int i = 0; i < phoneDevices.size(); i++) {
+            Object d = phoneDevices.get(i);
+            if (!phoneChecks.get(i).isSelected() || !phoneSelectable(d)) continue;
+            if (d instanceof AdbService.Device) selected.add((AdbService.Device) d); else selectedMtp.add((MtpService.Device) d);
+        }
+        final int totalPhones = selected.size() + selectedMtp.size();
+        if (totalPhones == 0) { log("📱 Marca al menos un teléfono listo (los no autorizados o sin conexión no se pueden elegir)."); return; }
         final List<File> files = new ArrayList<>();
         if (srcFilesRadio.isSelected()) files.addAll(phoneChosenFiles);
         else collectMedia(new File(outputDirField.getText().trim()), files);
@@ -281,13 +295,30 @@ public class YouTubeDownloaderGUI extends JFrame {
         progressBar.setIndeterminate(false); progressBar.setValue(0); progressBar.setString("0%");
         new Thread(() -> {
             try {
-                log("📱 Enviando " + files.size() + " archivo(s) a " + selected.size() + " teléfono(s), carpeta /sdcard/Music/" + folder);
-                List<AdbService.DeviceResult> res = adb.pushAll(selected, folder, files, this::log, pct -> SwingUtilities.invokeLater(() -> {
-                    progressBar.setValue(pct); progressBar.setString(pct + "%"); }), () -> false);
+                log("📱 Enviando " + files.size() + " archivo(s) a " + totalPhones + " teléfono(s), carpeta Music/" + folder);
+                final java.util.concurrent.atomic.AtomicInteger doneMtp = new java.util.concurrent.atomic.AtomicInteger();
+                final int totalMtp = Math.max(1, selectedMtp.size() * files.size());
+                List<AdbService.DeviceResult> res = new ArrayList<>();
+                java.util.concurrent.ExecutorService mtpPool = java.util.concurrent.Executors.newSingleThreadExecutor();
+                java.util.concurrent.Future<List<AdbService.DeviceResult>> mtpFuture = mtpPool.submit(() -> {
+                    List<AdbService.DeviceResult> r = new ArrayList<>();
+                    for (MtpService.Device d : selectedMtp)
+                        r.add(mtp.sendTo(d, folder, files, this::log, () -> {
+                            if (selected.isEmpty()) { int pct = doneMtp.incrementAndGet() * 100 / totalMtp;
+                                SwingUtilities.invokeLater(() -> { progressBar.setValue(pct); progressBar.setString(pct + "%"); }); }
+                        }, () -> false));
+                    return r;
+                });
+                try {
+                    if (!selected.isEmpty())
+                        res.addAll(adb.pushAll(selected, folder, files, this::log, pct -> SwingUtilities.invokeLater(() -> {
+                            progressBar.setValue(pct); progressBar.setString(pct + "%"); }), () -> false));
+                    res.addAll(mtpFuture.get());
+                } finally { mtpPool.shutdown(); }
                 log("📋 Resumen del envío:");
                 int okCount = 0;
                 for (AdbService.DeviceResult r : res) { if (r.ok()) okCount++; log((r.ok() ? "✅ " : "❌ ") + r); }
-                log((okCount == res.size() ? "✅ " : "⚠️ ") + okCount + " de " + res.size() + " teléfono(s) completados en /sdcard/Music/" + folder);
+                log((okCount == res.size() ? "✅ " : "⚠️ ") + okCount + " de " + res.size() + " teléfono(s) completados en Music/" + folder);
             } catch (Exception ex) {
                 log("❌ " + ex.getMessage());
             } finally {
