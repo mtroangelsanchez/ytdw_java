@@ -174,6 +174,20 @@ public class DownloadEngine {
     }
 
     private volatile boolean thumbnailFailed;
+    private volatile File lastFile;
+
+    /** Ultimo archivo guardado por yt-dlp (o null). */
+    public File getLastFile() { return lastFile; }
+    public void clearLastFile() { lastFile = null; }
+
+    private static final java.util.regex.Pattern SAVED = java.util.regex.Pattern.compile(
+            "^\\[(?:download|ExtractAudio)\\] Destination: (.+)$|^\\[Merger\\] Merging formats into \"(.+)\"$|^\\[download\\] (.+) has already been downloaded$");
+
+    private void trackSaved(String line) {
+        java.util.regex.Matcher m = SAVED.matcher(line.trim());
+        if (!m.matches()) return;
+        for (int i = 1; i <= 3; i++) if (m.group(i) != null) { lastFile = new File(m.group(i)); return; }
+    }
 
     private int runOnce(List<String> command) throws Exception {
         cancelled = false;
@@ -210,7 +224,7 @@ public class DownloadEngine {
                 if (line.contains("[ExtractAudio]") || line.contains("[Merger]")) {
                     status("Convirtiendo...");
                 }
-                if (line.startsWith("[")) lastStage[0] = line;
+                if (line.startsWith("[")) { lastStage[0] = line; trackSaved(line); }
                 log(line);
             } else { buf.append((char) ch); }
         }

@@ -14,7 +14,7 @@ public class YouTubeDownloaderGUI extends JFrame {
     private JComboBox<String> formatCombo, qualityCombo, modeCombo;
     private JCheckBox lyricsCheckBox, subfolderCheckBox, id3CheckBox;
     private JTextField outputDirField;
-    private JButton downloadBtn, browseBtn, cancelBtn;
+    private JButton downloadBtn, browseBtn, cancelBtn, openFolderBtn;
     private JLabel qualityLabel;
 
     private JButton loginBtn, logoutBtn, fetchHistoryBtn, downloadHistoryBtn, uploadDriveBtn;
@@ -133,6 +133,8 @@ public class YouTubeDownloaderGUI extends JFrame {
         downloadBtn.setToolTipText("Iniciar la descarga");
         cancelBtn.setToolTipText("Cancelar la descarga en curso");
         browseBtn.setToolTipText("Elegir carpeta de destino");
+        openFolderBtn.setIcon(Theme.icon("folder"));
+        openFolderBtn.setToolTipText("Abrir la carpeta de descargas");
         phoneDetectBtn.setToolTipText("Buscar teléfonos Android conectados por USB");
         phoneSendBtn.setToolTipText("Enviar los archivos a los teléfonos seleccionados");
     }
@@ -390,6 +392,10 @@ public class YouTubeDownloaderGUI extends JFrame {
         browseBtn.setPreferredSize(new Dimension(40, 25));
         browseBtn.addActionListener(e -> browse());
         top.add(browseBtn, g);
+        g.gridx=3;
+        openFolderBtn = new JButton("Abrir carpeta");
+        openFolderBtn.addActionListener(e -> openDownloadsFolder());
+        top.add(openFolderBtn, g);
 
         p.add(top, BorderLayout.CENTER);
 
@@ -922,7 +928,7 @@ public class YouTubeDownloaderGUI extends JFrame {
         if (!out.exists()) out.mkdirs();
         boolean isPlaylist = modeCombo.getSelectedIndex() == 0;
         boolean lyrics = lyricsCheckBox.isSelected() && formatCombo.getSelectedIndex() == 2 && isPlaylist;
-        setUI(false); logArea.setText("");
+        setUI(false); logArea.setText(""); engine.clearLastFile();
         log("🎬 Descargando... | " + (isPlaylist?"Playlist":"Video") + " | " + formatCombo.getSelectedItem());
         log("📂 " + out.getAbsolutePath());
         SwingUtilities.invokeLater(() -> { statusLabel.setText("Descargando..."); progressBar.setIndeterminate(true); });
@@ -938,6 +944,7 @@ public class YouTubeDownloaderGUI extends JFrame {
                 } else {
                     List<String> cmd = engine.buildCommand(yt, ff, url, outDir, getFormat(), getQuality(), !isPlaylist, subfolderCheckBox.isSelected(), id3CheckBox.isSelected());
                     int code = engine.runProcess(cmd);
+                    if (code == 0) log("✅ Listo. Pulsa \"Abrir carpeta\" para ver los archivos.");
                     SwingUtilities.invokeLater(() -> {
                         progressBar.setIndeterminate(false);
                         progressBar.setValue(code == 0 ? 100 : 0);
@@ -988,6 +995,42 @@ public class YouTubeDownloaderGUI extends JFrame {
         c.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         if (c.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) outputDirField.setText(c.getSelectedFile().getAbsolutePath());
     }
+    /** Abre la carpeta de descargas; si hay un archivo recien descargado, lo selecciona en el Explorador. */
+    private void openDownloadsFolder() {
+        String txt = outputDirField.getText().trim();
+        File dir;
+        try {
+            if (txt.isEmpty()) throw new IllegalArgumentException("esta vacia");
+            dir = new File(txt).getAbsoluteFile();
+            dir.toPath(); // lanza InvalidPathException si la ruta no es valida
+            if (dir.exists() && !dir.isDirectory()) throw new IllegalArgumentException("no es una carpeta");
+            if (!dir.exists() && !dir.mkdirs()) throw new IllegalArgumentException("no se pudo crear");
+        } catch (Exception ex) {
+            String msg = "No se puede abrir la carpeta de descargas: la ruta \"" + txt + "\" no es válida (" + ex.getMessage() + ").";
+            log("❌ " + msg);
+            JOptionPane.showMessageDialog(this, msg, "Abrir carpeta", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        File last = engine.getLastFile();
+        boolean select = last != null && last.isFile();
+        File target = select ? last.getAbsoluteFile() : dir;
+        try {
+            List<String> cmd = new ArrayList<>();
+            cmd.add("explorer.exe");
+            if (select) { cmd.add("/select,"); cmd.add(target.getPath()); }
+            else cmd.add(target.getPath());
+            new ProcessBuilder(cmd).start(); // explorer.exe devuelve 1 aunque abra bien: no se valida el codigo
+        } catch (Exception ex) {
+            try {
+                java.awt.Desktop.getDesktop().open(select ? target.getParentFile() : dir);
+            } catch (Exception ex2) {
+                String msg = "No se pudo abrir la carpeta \"" + dir + "\": " + ex2.getMessage();
+                log("❌ " + msg);
+                JOptionPane.showMessageDialog(this, msg, "Abrir carpeta", JOptionPane.ERROR_MESSAGE);
+            }
+        }
+    }
+
     private void log(String m) { SwingUtilities.invokeLater(() -> { logArea.append(m+"\n"); logArea.setCaretPosition(logArea.getDocument().getLength()); }); }
     private void updateVisibility() {
         boolean orig = formatCombo.getSelectedIndex() == 2, pl = modeCombo.getSelectedIndex() == 0;
