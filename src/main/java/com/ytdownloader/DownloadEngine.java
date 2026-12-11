@@ -185,11 +185,12 @@ public class DownloadEngine {
         currentProcess = pb.start();
         final String[] lastStage = {""};
 
-        // Drain stderr (note errors that mention the thumbnail)
+        // Drain stderr: show yt-dlp errors, note errors that mention the thumbnail
         Thread drainer = new Thread(() -> {
             try { BufferedReader e = new BufferedReader(new InputStreamReader(currentProcess.getErrorStream(), "UTF-8"));
                 String l;
                 while ((l = e.readLine()) != null) {
+                    if (l.startsWith("ERROR")) log("❌ " + l);
                     if (l.contains("ERROR") && l.toLowerCase().contains("thumbnail")) thumbnailFailed = true;
                 } } catch (IOException ex) {}
         });
